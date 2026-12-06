@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { ChangeSetSchema, FileDiffSchema } from "../changes.ts";
 import {
   PostPreviewSchema,
   PostReviewRequestSchema,
@@ -7,16 +6,8 @@ import {
   PrConversationSchema,
 } from "../github.ts";
 import { ReviewIdSchema } from "./ids.ts";
-import { PROJECT_PATH_MAX } from "./projects.ts";
 
 export const githubContract = {
-  /** Files the review changes, compared with its merge base. */
-  "changes:files": { input: z.strictObject({ id: ReviewIdSchema }), output: ChangeSetSchema },
-  /** The diff of one changed file (`path` must be one of `changes:files`). */
-  "changes:file": {
-    input: z.strictObject({ id: ReviewIdSchema, path: z.string().min(1).max(PROJECT_PATH_MAX) }),
-    output: FileDiffSchema,
-  },
   /** The pull request's existing discussion (fetched from GitHub with `gh`). */
   "github:conversation": {
     input: z.strictObject({ id: ReviewIdSchema }),

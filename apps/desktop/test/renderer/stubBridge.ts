@@ -10,24 +10,29 @@ import {
   type Project,
   type Review,
 } from "@problem/shared";
-import { handleApp } from "./stub/app.ts";
-import { handleFindings } from "./stub/findings.ts";
-import { handleGithub } from "./stub/github.ts";
-import { handleProjects } from "./stub/projects.ts";
-import { handleReviews } from "./stub/reviews.ts";
-import { fail, type StubContext, type StubHandler, type StubState } from "./stub/types.ts";
+import { appHandlers } from "./stub/app.ts";
+import { changesHandlers } from "./stub/changes.ts";
+import { findingsHandlers } from "./stub/findings.ts";
+import { githubHandlers } from "./stub/github.ts";
+import { projectsHandlers } from "./stub/projects.ts";
+import { reviewsHandlers } from "./stub/reviews.ts";
+import type { StubChannelHandler, StubContext, StubState } from "./stub/types.ts";
 
 export { makeActivity, makeFinding, makeProject, makeReview } from "./stub/factories.ts";
 export type { StubCall, StubState } from "./stub/types.ts";
 
-/** One handler per feature, in `stub/`. A new channel goes to the handler of its feature. */
-const handlers: StubHandler[] = [
-  handleProjects,
-  handleReviews,
-  handleGithub,
-  handleFindings,
-  handleApp,
-];
+/**
+ * One handler per channel, merged from the feature files in `stub/`. The annotation makes a
+ * channel without a stub a compile error, like the old exhaustive `switch`.
+ */
+const handlers: { [C in IpcChannel]: StubChannelHandler } = {
+  ...projectsHandlers,
+  ...reviewsHandlers,
+  ...changesHandlers,
+  ...githubHandlers,
+  ...findingsHandlers,
+  ...appHandlers,
+};
 
 /**
  * Installs `window.problem` with an in-memory main process. Inputs are parsed with the
@@ -80,11 +85,7 @@ export function stubBridge(initial: Project[] = [], reviews: Review[] = []): Stu
 
   async function handle(channel: IpcChannel, raw: unknown): Promise<IpcResult<unknown>> {
     state.calls.push({ channel, input: raw });
-    for (const handler of handlers) {
-      const result = handler(ctx, channel, raw);
-      if (result) return result;
-    }
-    return fail({ code: "unknown_channel", message: `The stub has no handler for ${channel}.` });
+    return handlers[channel](ctx, raw);
   }
 
   /** Checks the stub's own answers against the contract, like a typed main process would. */

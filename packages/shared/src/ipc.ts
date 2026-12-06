@@ -2,6 +2,7 @@ import type { z } from "zod";
 import type { IpcChannel } from "./channels.ts";
 import type { AppEvent } from "./events.ts";
 import { appContract } from "./ipc/app.ts";
+import { changesContract } from "./ipc/changes.ts";
 import type { IpcResult } from "./ipc/errors.ts";
 import { findingsContract } from "./ipc/findings.ts";
 import { githubContract } from "./ipc/github.ts";
@@ -12,18 +13,47 @@ import { reviewsContract } from "./ipc/reviews.ts";
  * The contract between the renderer and the Electron main process (ADR 0008).
  * Every channel declares a zod schema for its input and its output. Main validates every input,
  * the renderer validates every output, and both sides get their types from the same schemas.
- * The schemas and channels live per feature in `ipc/`; this file is their single entry point.
+ * The schemas and channels live per feature in `ipc/`; this file is their single entry point and
+ * re-exports each public name explicitly (the `*Contract` fragments stay internal).
  */
-export * from "./ipc/app.ts";
-export * from "./ipc/errors.ts";
-export * from "./ipc/findings.ts";
-export * from "./ipc/github.ts";
-export * from "./ipc/projects.ts";
-export * from "./ipc/reviews.ts";
+export { type OpenInEditorRequest, OpenInEditorRequestSchema } from "./ipc/app.ts";
+export {
+  type AppError,
+  type AppErrorCode,
+  AppErrorCodeSchema,
+  AppErrorSchema,
+  type IpcResult,
+} from "./ipc/errors.ts";
+export { type SetVerdictRequest, SetVerdictRequestSchema } from "./ipc/findings.ts";
+export {
+  type CreateProjectRequest,
+  CreateProjectRequestSchema,
+  PROJECT_NAME_MAX,
+  PROJECT_PATH_MAX,
+  ProjectNameSchema,
+  REVIEW_PROMPT_MAX,
+  ReviewPromptSchema,
+  type UpdateProjectRequest,
+  UpdateProjectRequestSchema,
+} from "./ipc/projects.ts";
+export {
+  APPROVAL_MESSAGE_MAX,
+  type CloseReviewResult,
+  CloseReviewResultSchema,
+  type CreateReviewRequest,
+  CreateReviewRequestSchema,
+  type DecideApprovalRequest,
+  DecideApprovalRequestSchema,
+  MESSAGE_MAX,
+  REVIEW_SOURCE_MAX,
+  type SendMessageRequest,
+  SendMessageRequestSchema,
+} from "./ipc/reviews.ts";
 
 export const ipcContract = {
   ...projectsContract,
   ...reviewsContract,
+  ...changesContract,
   ...githubContract,
   ...findingsContract,
   ...appContract,

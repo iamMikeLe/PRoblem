@@ -87,12 +87,11 @@ export interface StubContext {
   nextId(): number;
 }
 
-/** A feature's handler answers its own channels and returns `undefined` for any other. */
-export type StubHandler = (
-  ctx: StubContext,
-  channel: IpcChannel,
-  raw: unknown,
-) => IpcResult<unknown> | undefined;
+/** Answers one channel. Each feature file exports a map of these; `stubBridge.ts` merges them. */
+export type StubChannelHandler = (ctx: StubContext, raw: unknown) => IpcResult<unknown>;
+
+/** What a feature file's map may contain: any channels, each at most once. */
+export type StubHandlers = Partial<Record<IpcChannel, StubChannelHandler>>;
 
 export const ok = <T>(data: T): IpcResult<T> => ({ ok: true, data });
 export const fail = (error: StubError): IpcResult<never> => ({ ok: false, error });
