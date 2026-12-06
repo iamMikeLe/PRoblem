@@ -166,13 +166,25 @@ export interface SessionFixture {
   settle(): Promise<void>;
 }
 
-/** Registers the per-test setup; the returned fixture's fields are replaced before each test. */
+/** Registers the per-test setup; the returned fixture's fields are renewed before each test. */
 export function sessionFixture(): SessionFixture {
+  let db: DatabaseSync;
+  let dir = "";
+  let events: AppEvent[] = [];
+  let review: Review;
   const fx: SessionFixture = {
-    db: undefined as unknown as DatabaseSync,
-    dir: "",
-    events: [],
-    review: undefined as unknown as Review,
+    get db() {
+      return db;
+    },
+    get dir() {
+      return dir;
+    },
+    get events() {
+      return events;
+    },
+    get review() {
+      return review;
+    },
     addReview(id) {
       const project = insertProject(fx.db, {
         name: `p-${id}`,
@@ -219,15 +231,15 @@ export function sessionFixture(): SessionFixture {
   };
 
   beforeEach(() => {
-    fx.dir = mkdtempSync(join(tmpdir(), "problem-sessions-"));
-    fx.db = openDatabase(":memory:");
-    fx.events = [];
-    fx.review = fx.addReview("r1");
+    dir = mkdtempSync(join(tmpdir(), "problem-sessions-"));
+    db = openDatabase(":memory:");
+    events = [];
+    review = fx.addReview("r1");
   });
 
   afterEach(() => {
-    fx.db.close();
-    rmSync(fx.dir, { recursive: true, force: true });
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
   });
 
   return fx;
