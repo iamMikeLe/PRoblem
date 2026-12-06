@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import type { Review } from "@problem/shared";
+import type { AppEvent, Review } from "@problem/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listEntries } from "../../../src/main/claude/entries.ts";
 import { heldTurn, sessionFixture } from "./sessionHarness.ts";
