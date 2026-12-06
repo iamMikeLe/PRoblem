@@ -4,7 +4,7 @@
  * its own (`git diff /dev/null /etc/passwd` reads files outside the repository), so refusing
  * known-bad options can never be complete.
  */
-export interface GitSpec {
+interface GitSpec {
   /** Options without a value: `--stat`, or single letters that may be bundled (`-pw`). */
   flags: readonly string[];
   /** Options with a value: `--unified=3` / `--unified 3`, `-U3` / `-U 3`. */

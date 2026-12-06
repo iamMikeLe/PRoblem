@@ -5,14 +5,6 @@ import { escapingPattern, isInside } from "./pathPolicy.ts";
 
 export { decideBashCommand, isInside, type ToolDecision };
 
-/**
- * The permission gate of a review (ADR 0005, ADR 0012). Every tool call goes through
- * `decideToolUse`, which allows it, refuses it, or asks the user through an approval card.
- * Only reading inside the review's folder, plain read-only git commands and the app's own
- * `report_findings` run without asking (plus edits in fix mode, and what the user allowed for the
- * review: an exact command or path, or every command with "Allow all commands", ADR 0016). An allowed git command may come back rewritten (`updatedInput`) with safety options.
- */
-
 export type GateDecision =
   | { kind: "allow"; updatedInput?: Record<string, unknown> }
   | { kind: "deny"; reason: string }
@@ -68,6 +60,13 @@ function askUnlessGranted(context: GateContext, reason: string, grant: Grant): G
   return context.granted(grant) ? allow() : ask(reason, grant);
 }
 
+/**
+ * The permission gate of a review (ADR 0005, ADR 0012). Every tool call goes through
+ * `decideToolUse`, which allows it, refuses it, or asks the user through an approval card.
+ * Only reading inside the review's folder, plain read-only git commands and the app's own
+ * `report_findings` run without asking (plus edits in fix mode, and what the user allowed for the
+ * review: an exact command or path, or every command with "Allow all commands", ADR 0016). An allowed git command may come back rewritten (`updatedInput`) with safety options.
+ */
 export function decideToolUse(
   toolName: string,
   input: unknown,
