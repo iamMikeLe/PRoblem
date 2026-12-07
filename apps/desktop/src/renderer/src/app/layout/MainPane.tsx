@@ -1,38 +1,22 @@
-import {
-  Badge,
-  Button,
-  Caption1,
-  MessageBar,
-  MessageBarActions,
-  MessageBarBody,
-  makeStyles,
-  Subtitle1,
-  Tab,
-  TabList,
-  Text,
-  Tooltip,
-  tokens,
-} from "@fluentui/react-components";
-import { ComposeRegular, DismissRegular } from "@fluentui/react-icons";
+import { Button, makeStyles, Subtitle1, tokens } from "@fluentui/react-components";
+import { DismissRegular } from "@fluentui/react-icons";
 import type { Finding, Review } from "@problem/shared";
 import { lazy, Suspense, useState } from "react";
-import { Composer } from "../../features/conversation/Composer.tsx";
-import { Conversation } from "../../features/conversation/Conversation.tsx";
 import { useDrafts } from "../../features/conversation/drafts.ts";
-import { useConversation } from "../../features/conversation/queries.ts";
-import { usePendingApprovals, useReviewStatus } from "../../features/conversation/store.ts";
 import { FindingsTab } from "../../features/findings/FindingsTab.tsx";
 import { useFindings } from "../../features/findings/queries.ts";
 import { PostReviewDialog } from "../../features/github/PostReviewDialog.tsx";
-import { useOpenGitHub } from "../../features/github/queries.ts";
 import { useProjects } from "../../features/projects/queries.ts";
 import { CloseReviewDialog } from "../../features/reviews/CloseReviewDialog.tsx";
-import { describeReview, shortSha } from "../../features/reviews/describe.ts";
 import { StatusDot } from "../../features/reviews/StatusDot.tsx";
 import type { SearchTarget } from "../../features/search/GlobalSearch.tsx";
 import { useShortcuts } from "../../lib/shortcuts.ts";
 import { ErrorBoundary } from "../ErrorBoundary.tsx";
 import { LoadingRows } from "../LoadingRows.tsx";
+import { ConversationTab } from "./ConversationTab.tsx";
+import { NoReview } from "./NoReview.tsx";
+import { ReviewDetails } from "./ReviewDetails.tsx";
+import { type ReviewTab, ReviewTabList, TABS } from "./ReviewTabs.tsx";
 
 // The diff viewer and the PR discussion load when their tab is first opened.
 const ChangesTab = lazy(() =>
@@ -44,12 +28,6 @@ const CommentsTab = lazy(() =>
 const SecurityTab = lazy(() =>
   import("../../features/security/SecurityTab.tsx").then((m) => ({ default: m.SecurityTab })),
 );
-
-type ReviewTab = "conversation" | "findings" | "security" | "changes" | "comments";
-/** In shortcut order (1, 2, ...); Security came last, so the older shortcuts keep their keys. */
-const TABS: readonly ReviewTab[] = ["conversation", "findings", "changes", "comments", "security"];
-const isReviewTab = (value: unknown): value is ReviewTab =>
-  typeof value === "string" && (TABS as readonly string[]).includes(value);
 
 const useStyles = makeStyles({
   root: {
@@ -77,99 +55,7 @@ const useStyles = makeStyles({
     minWidth: 0,
     flexShrink: 1,
   },
-  tabs: { flexGrow: 1, flexShrink: 0 },
-  details: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    columnGap: tokens.spacingHorizontalL,
-    rowGap: tokens.spacingVerticalXS,
-    padding: `${tokens.spacingVerticalS} ${tokens.spacingHorizontalL}`,
-    color: tokens.colorNeutralForeground3,
-    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
-  },
-  mono: { fontFamily: tokens.fontFamilyMonospace },
-  posted: { flexBasis: "100%" },
-  count: { marginInlineStart: tokens.spacingHorizontalXS },
-  path: {
-    fontFamily: tokens.fontFamilyMonospace,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    maxWidth: "100%",
-  },
-  welcome: {
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    gap: tokens.spacingVerticalM,
-    textAlign: "center",
-    maxWidth: "420px",
-  },
-  body: {
-    display: "grid",
-    placeItems: "center",
-    overflowY: "auto",
-    color: tokens.colorNeutralForeground3,
-  },
 });
-
-/** The Conversation tab: transcript plus composer. Keyed by review, so drafts and scroll reset. */
-function ConversationTab({
-  review,
-  autoFocus,
-  onFocused,
-}: {
-  review: Review;
-  autoFocus: boolean;
-  onFocused: () => void;
-}) {
-  const status = useReviewStatus(review);
-  const { entries, live, error, isLoading } = useConversation(review.id);
-  const approvals = usePendingApprovals(review.id);
-  return (
-    <>
-      {error ? (
-        <Text role="alert">Could not load the conversation: {error.message}</Text>
-      ) : (
-        <Conversation
-          entries={entries}
-          live={live}
-          status={status}
-          loading={isLoading}
-          approvals={approvals}
-        />
-      )}
-      <Composer review={review} status={status} autoFocus={autoFocus} onFocused={onFocused} />
-    </>
-  );
-}
-
-/**
- * Open findings on a tab (no verdict yet, not withdrawn), like the list pane counts them: split
- * between Findings and Security.
- */
-function TabCount({ reviewId, kind }: { reviewId: string; kind: "findings" | "security" }) {
-  const styles = useStyles();
-  const findings = useFindings(reviewId);
-  const count = (findings.data ?? []).filter(
-    (finding) =>
-      (kind === "security") === (finding.securityCategory !== null) &&
-      finding.verdict === "open" &&
-      finding.withdrawnReason === null,
-  ).length;
-  if (count === 0) return null;
-  return (
-    <Badge
-      className={styles.count}
-      size="small"
-      appearance="tint"
-      color={kind === "security" ? "danger" : "brand"}
-    >
-      {count}
-    </Badge>
-  );
-}
 
 interface Props {
   review: Review | undefined;
@@ -228,7 +114,6 @@ export function MainPane({ review, focus, onClosed, onNewReview }: Props) {
   // The "post to GitHub" preview, and the link of the review just posted.
   const [posting, setPosting] = useState(false);
   const [posted, setPosted] = useState<{ reviewId: string; url: string }>();
-  const openGitHub = useOpenGitHub();
   const setDraft = useDrafts((state) => state.setDraft);
 
   const selectTab = (value: ReviewTab) => {
@@ -250,25 +135,10 @@ export function MainPane({ review, focus, onClosed, onNewReview }: Props) {
   useShortcuts(reviewShortcuts);
 
   if (!review) {
+    // The same <main> as below, so it stays mounted when a review is selected.
     return (
       <main className={styles.root}>
-        <div />
-        <div />
-        <div className={styles.body}>
-          <div className={styles.welcome}>
-            <Subtitle1 as="h2">No review selected</Subtitle1>
-            <Text>
-              {onNewReview
-                ? "Pick a review on the left, or start one for a branch or a pull request."
-                : "Add a project first: a Git repository on this machine."}
-            </Text>
-            {onNewReview && (
-              <Button appearance="primary" icon={<ComposeRegular />} onClick={onNewReview}>
-                New review
-              </Button>
-            )}
-          </div>
-        </div>
+        <NoReview onNewReview={onNewReview} />
       </main>
     );
   }
@@ -297,63 +167,16 @@ export function MainPane({ review, focus, onClosed, onNewReview }: Props) {
         <Subtitle1 as="h2" className={styles.title} title={review.title}>
           {review.title}
         </Subtitle1>
-        <TabList
-          className={styles.tabs}
-          selectedValue={tab}
-          onTabSelect={(_, data) => {
-            if (isReviewTab(data.value)) selectTab(data.value);
-          }}
-        >
-          <Tab value="conversation">Conversation</Tab>
-          <Tab value="findings">
-            Findings
-            <TabCount reviewId={review.id} kind="findings" />
-          </Tab>
-          <Tab value="security">
-            Security
-            <TabCount reviewId={review.id} kind="security" />
-          </Tab>
-          <Tab value="changes">Changes</Tab>
-          <Tab value="comments">PR comments</Tab>
-        </TabList>
+        <ReviewTabList reviewId={review.id} selected={tab} onSelect={selectTab} />
         <Button icon={<DismissRegular />} appearance="subtle" onClick={() => setClosing(true)}>
           Close review
         </Button>
       </div>
-      <div className={styles.details}>
-        <Caption1>{describeReview(review)}</Caption1>
-        <Caption1>
-          head <span className={styles.mono}>{shortSha(review.headSha)}</span> · merge base{" "}
-          <span className={styles.mono}>
-            {review.mergeBaseSha ? shortSha(review.mergeBaseSha) : "none"}
-          </span>
-        </Caption1>
-        <Badge appearance="tint" color={review.isolated ? "brand" : "warning"}>
-          {review.isolated ? "Isolated worktree" : "In project folder"}
-        </Badge>
-        <Tooltip content={review.workdir} relationship="description">
-          <Caption1 className={styles.path}>{review.workdir}</Caption1>
-        </Tooltip>
-        {posted?.reviewId === review.id && (
-          <MessageBar intent="success" className={styles.posted}>
-            <MessageBarBody>Posted to GitHub.</MessageBarBody>
-            <MessageBarActions
-              containerAction={
-                <Button
-                  aria-label="Dismiss"
-                  appearance="transparent"
-                  icon={<DismissRegular />}
-                  onClick={() => setPosted(undefined)}
-                />
-              }
-            >
-              <Button size="small" onClick={() => openGitHub.mutate(posted.url)}>
-                Open on GitHub
-              </Button>
-            </MessageBarActions>
-          </MessageBar>
-        )}
-      </div>
+      <ReviewDetails
+        review={review}
+        postedUrl={posted?.reviewId === review.id ? posted.url : undefined}
+        onDismissPosted={() => setPosted(undefined)}
+      />
       {/* One tab failing leaves the header, the other tabs and the review list working. */}
       <ErrorBoundary resetKey={`${review.id}:${tab}`} what="This tab">
         <Suspense fallback={<LoadingRows label="Loading" />}>
