@@ -1,6 +1,6 @@
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { describe, expect, it, vi } from "vitest";
-import { fakeClaude, sdk, sessionFixture } from "./sessionHarness.ts";
+import { heldTurn, sessionFixture } from "./sessionHarness.ts";
 
 const boom = vi.hoisted(() => ({ on: false }));
 vi.mock("../../../src/main/claude/policy.ts", async (importOriginal) => {
@@ -17,10 +17,8 @@ vi.mock("../../../src/main/claude/policy.ts", async (importOriginal) => {
 const fx = sessionFixture();
 
 async function gates() {
-  const claude = fakeClaude(() => ({ messages: [sdk.init(), sdk.success()] }));
   const log = { info: vi.fn(), error: vi.fn() };
-  fx.service(claude.runQuery, { log }).start(fx.review);
-  await fx.settle();
+  const { claude } = await heldTurn(fx, { log });
   const options = claude.turns[0]?.options;
   const hook: HookCallback | undefined = options?.hooks?.PreToolUse?.[0]?.hooks[0];
   const canUseTool = options?.canUseTool;
@@ -28,6 +26,7 @@ async function gates() {
   const input = { command: "git status" };
   return {
     log,
+    release: () => claude.turns[0]?.release(),
     viaHook: () =>
       hook(
         {

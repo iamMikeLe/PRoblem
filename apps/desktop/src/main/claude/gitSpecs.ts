@@ -101,7 +101,7 @@ const LOG_VALUES = [
   "-G",
 ] as const;
 
-export const GIT: Readonly<Record<string, GitSpec>> = {
+const SPECS: Record<string, GitSpec> = {
   diff: { flags: DIFF_FLAGS, values: DIFF_VALUES, forced: NO_CONVERTERS },
   log: { flags: LOG_FLAGS, values: LOG_VALUES, forced: NO_CONVERTERS, count: true },
   show: { flags: LOG_FLAGS, values: LOG_VALUES, forced: NO_CONVERTERS },
@@ -250,3 +250,20 @@ export const GIT: Readonly<Record<string, GitSpec>> = {
     forced: [],
   },
 };
+
+/** Freezes a spec and its arrays, so nothing can loosen the allowlist while the app runs. */
+function freezeSpec(spec: GitSpec): Readonly<GitSpec> {
+  Object.freeze(spec.flags);
+  Object.freeze(spec.values);
+  Object.freeze(spec.forced);
+  return Object.freeze(spec);
+}
+
+export const GIT: Readonly<Record<string, Readonly<GitSpec>>> = Object.freeze(
+  Object.fromEntries(Object.entries(SPECS).map(([name, spec]) => [name, freezeSpec(spec)])),
+);
+
+/** The spec of an allowed subcommand. Only the table's own keys count: `constructor` is not one. */
+export function gitSpec(subcommand: string): Readonly<GitSpec> | undefined {
+  return Object.hasOwn(GIT, subcommand) ? GIT[subcommand] : undefined;
+}
