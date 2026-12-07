@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type Finding, SECURITY_CATEGORY_ORDER, type SecurityScan } from "@problem/shared";
 import { z } from "zod";
+import type { Logger } from "../errors.ts";
 import { normalizeFindingPath } from "./paths.ts";
 import { MAX_FINDINGS_PER_REVIEW, ReportSchema } from "./reportSchema.ts";
 import {
@@ -39,6 +40,7 @@ export function applyReport(
   workdir: string,
   input: unknown,
   now: Date,
+  log: Logger,
 ): ReportOutcome {
   const parsed = ReportSchema.safeParse(input);
   if (!parsed.success) {
@@ -174,7 +176,7 @@ export function applyReport(
     ok: true,
     text: `Saved:\n- ${saved.join("\n- ")}`,
     findings: listFindings(db, reviewId),
-    scan: scan ? getSecurityScan(db, reviewId) : null,
+    scan: scan ? getSecurityScan(db, reviewId, log) : null,
   };
 }
 

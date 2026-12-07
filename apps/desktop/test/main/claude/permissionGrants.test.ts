@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { AppEvent, Review } from "@problem/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { listEntries } from "../../../src/main/claude/entries.ts";
+import { silentLogger } from "../../../src/main/errors.ts";
 import { heldTurn, sessionFixture } from "./sessionHarness.ts";
 
 const fx = sessionFixture();
@@ -18,7 +19,7 @@ describe("approval grants", () => {
   });
 
   const held = (extra?: Parameters<typeof heldTurn>[1]) => heldTurn(fx, extra);
-  const lastEntry = () => listEntries(db, review.id).at(-1)?.entry;
+  const lastEntry = () => listEntries(db, review.id, silentLogger).at(-1)?.entry;
 
   it("asks again for a command allowed for the review once a file was edited", async () => {
     const { claude, sessions, request } = await held();

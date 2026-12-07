@@ -45,5 +45,6 @@ describe("getSecurityScan", () => {
   it("treats checks that are not JSON as no scan", () => {
     insertRaw(db, "{");
     expect(getSecurityScan(db, "r1", log)).toBeNull();
+    expect(errors).toEqual([expect.objectContaining({ reviewId: "r1" })]);
   });
 });

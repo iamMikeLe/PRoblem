@@ -8,12 +8,6 @@ import {
 import { z } from "zod";
 import type { Logger } from "../errors.ts";
 
-// Callers don't pass a logger yet, so an unreadable scan is reported on the console by default.
-const consoleLog: Logger = {
-  info: (message, details) => console.info(`[main] ${message}`, details ?? ""),
-  error: (message, details) => console.error(`[main] ${message}`, details ?? ""),
-};
-
 const ScanRowSchema = z.object({
   review_id: z.string(),
   summary: z.string(),
@@ -25,7 +19,7 @@ const ScanRowSchema = z.object({
 export function getSecurityScan(
   db: DatabaseSync,
   reviewId: string,
-  log: Logger = consoleLog,
+  log: Logger,
 ): SecurityScan | null {
   const raw = db
     .prepare(
@@ -34,17 +28,19 @@ export function getSecurityScan(
     .get(reviewId);
   if (raw === undefined) return null;
   const row = ScanRowSchema.parse(raw);
+  let checks: unknown;
   try {
-    const parsed = SecurityScanSchema.safeParse({
-      reviewId: row.review_id,
-      summary: row.summary,
-      checks: z.array(SecurityCheckSchema).parse(JSON.parse(row.checks)),
-      updatedAt: row.updated_at,
-    });
-    if (parsed.success) return parsed.data;
+    checks = JSON.parse(row.checks);
   } catch {
-    // The stored checks are not readable: treat the scan as missing.
+    checks = null; // not JSON: fails the schema below like any other unreadable checks
   }
+  const parsed = SecurityScanSchema.safeParse({
+    reviewId: row.review_id,
+    summary: row.summary,
+    checks: z.array(SecurityCheckSchema).safeParse(checks).data,
+    updatedAt: row.updated_at,
+  });
+  if (parsed.success) return parsed.data;
   log.error("ignored an unreadable security scan", { reviewId });
   return null;
 }

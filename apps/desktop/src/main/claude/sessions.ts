@@ -148,7 +148,7 @@ export function createSessionService(deps: SessionServiceDeps): SessionService {
       clearTimeout(timer);
     },
 
-    entries: (reviewId) => listEntries(db, reviewId),
+    entries: (reviewId) => listEntries(db, reviewId, log),
 
     isBusy: (reviewId) => running.has(reviewId) || queue.some((item) => item.reviewId === reviewId),
 

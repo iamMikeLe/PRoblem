@@ -3,12 +3,6 @@ import { type ConversationEntry, ConversationEntrySchema, type StoredEntry } fro
 import { z } from "zod";
 import type { Logger } from "../errors.ts";
 
-// Callers don't pass a logger yet, so unreadable entries are reported on the console by default.
-const consoleLog: Logger = {
-  info: (message, details) => console.info(`[main] ${message}`, details ?? ""),
-  error: (message, details) => console.error(`[main] ${message}`, details ?? ""),
-};
-
 const RowSchema = z.object({
   review_id: z.string(),
   seq: z.number(),
@@ -49,11 +43,7 @@ export function appendEntry(
  * The conversation of a review, oldest first. An entry that no longer parses (written by another
  * version) is skipped and logged, so one bad row doesn't hide the rest.
  */
-export function listEntries(
-  db: DatabaseSync,
-  reviewId: string,
-  log: Logger = consoleLog,
-): StoredEntry[] {
+export function listEntries(db: DatabaseSync, reviewId: string, log: Logger): StoredEntry[] {
   const rows = db
     .prepare(
       "SELECT review_id, seq, at, payload FROM review_entries WHERE review_id = ? ORDER BY seq",
