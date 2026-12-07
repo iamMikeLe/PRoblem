@@ -1,0 +1,47 @@
+# 0020. Auto-update with electron-updater and GitHub Releases
+
+- Status: accepted
+- Date: 2026-12-07
+
+## Context
+The app has no way to update itself. The macOS build is signed and notarized (`release:mac`) and
+released as a `.dmg` on GitHub. Constraints:
+- **Single user, no server.** Updates must come from GitHub Releases.
+- **macOS updates need a signed app** and a `zip`: the updater unpacks the zip, it cannot use the dmg.
+- **Never surprise the user.** A running review must not be interrupted by a restart.
+- **Development and end-to-end runs must never contact GitHub.**
+
+## Options
+1. **electron-updater 6.8.11** (MIT): reads `latest-mac.yml` from the release, downloads and
+   verifies the zip, installs on `quitAndInstall`. Built to pair with electron-builder, which
+   already builds the app. Con: a runtime dependency (it must be in `dependencies`, not bundled).
+2. **Electron's built-in `autoUpdater`** (Squirrel.Mac): no dependency, but needs an update server
+   speaking its JSON format; GitHub Releases does not.
+3. **A "new version available" link** to the release page: nothing to sign or verify, but the user
+   downloads and replaces the app by hand.
+
+## Decision
+- electron-updater, publishing to GitHub Releases from `release:mac` with `--publish always` as a
+  **draft** release (the maintainer publishes it after checking the files). The mac targets are
+  `dmg` and `zip`; `latest-mac.yml` is uploaded with them. `release:mac` needs `GH_TOKEN`.
+- `main/updates/service.ts` is Electron-free: the updater is passed in (a small interface), and
+  only `index.ts` imports `electron-updater`. It tracks one state (`idle`, `checking`,
+  `available`, `downloaded`, `error`), broadcasts every change as the `app.update` event, checks at
+  start and every 4 hours, and never throws: a failed check is the `error` state.
+- Channels `updates:get` (version, enabled, state), `updates:check` and `updates:install`.
+  `install` fails unless an update is downloaded.
+- The service is enabled only when `app.isPackaged` and not in the end-to-end test, so `pnpm dev`
+  and `pnpm e2e` never check.
+- The UI shows "Update ready - restart" in the title bar once downloaded; the app restarts only on
+  that click. Settings shows the version and a "Check for updates" button.
+
+## Consequences
+- Updates download in the background; an installed app quits into the new version only on the
+  click (electron-updater's default also installs a downloaded update when the app is quit
+  normally, which is not a surprise restart).
+- The app is as trusted as its release: the updater verifies the zip's hash from `latest-mac.yml`
+  and macOS checks the signature of the new app. A leaked `GH_TOKEN` with release access would be
+  a way to ship malicious updates: keep it scoped to this repository.
+- **Open:** that the `zip` from `release:mac` keeps the notarization ticket must be checked once
+  on a real release (see the PR).
+- Windows and Linux builds are not published, so they do not update.

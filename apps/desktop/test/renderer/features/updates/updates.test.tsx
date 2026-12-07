@@ -13,7 +13,7 @@ describe("Updates", () => {
   it("shows a restart prompt when an update is downloaded, and restarts on a click", async () => {
     const api = stubBridge([makeProject("p1", "payments-api")]);
     renderApp();
-    await screen.findAllByText("payments-api");
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
     expect(screen.queryByRole("button", { name: /Update ready/ })).toBeNull();
 
     act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));

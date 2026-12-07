@@ -2,6 +2,7 @@ import { z } from "zod";
 import { PendingApprovalSchema, StoredEntrySchema } from "./conversation.ts";
 import { FindingSchema, ReviewStatusSchema } from "./domain.ts";
 import { SecurityScanSchema } from "./security.ts";
+import { UpdateStateSchema } from "./updates.ts";
 
 /**
  * Events the main process pushes to the renderer on `EVENT_CHANNEL`.
@@ -35,6 +36,8 @@ export const AppEventSchema = z.discriminatedUnion("type", [
     reviewId: z.string(),
     findings: z.array(FindingSchema),
   }),
+  /** The app's self-update changed state (checking, downloaded, ...). */
+  z.object({ type: z.literal("app.update"), state: UpdateStateSchema }),
   /** Claude reported a new security scan for the review. */
   z.object({ type: z.literal("review.securityScan"), scan: SecurityScanSchema }),
 ]);

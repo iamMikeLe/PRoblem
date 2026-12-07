@@ -7,8 +7,9 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import { KeyboardRegular } from "@fluentui/react-icons";
+import { ArrowSyncRegular, KeyboardRegular } from "@fluentui/react-icons";
 import { GlobalSearch, type SearchTarget } from "../../features/search/GlobalSearch.tsx";
+import { useInstallUpdate, useUpdateInfo } from "../../features/updates/queries.ts";
 
 const useStyles = makeStyles({
   root: {
@@ -47,6 +48,8 @@ export function TitleBar({
 }) {
   const styles = useStyles();
   const platform = window.problem?.platform;
+  const update = useUpdateInfo().data?.state;
+  const install = useInstallUpdate();
 
   return (
     <header
@@ -61,6 +64,20 @@ export function TitleBar({
         <GlobalSearch onOpen={onOpen} />
       </div>
       <div className={styles.end}>
+        {update?.status === "downloaded" && (
+          <Tooltip content={`PRoblem ${update.version} is downloaded`} relationship="description">
+            <Button
+              className={styles.interactive}
+              appearance="primary"
+              size="small"
+              icon={<ArrowSyncRegular />}
+              disabled={install.isPending}
+              onClick={() => install.mutate()}
+            >
+              Update ready - restart
+            </Button>
+          </Tooltip>
+        )}
         <Tooltip content="Keyboard shortcuts (?)" relationship="label">
           <Button
             className={styles.interactive}

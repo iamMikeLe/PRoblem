@@ -5,6 +5,7 @@ import { findingsContract } from "../src/ipc/findings.ts";
 import { githubContract } from "../src/ipc/github.ts";
 import { projectsContract } from "../src/ipc/projects.ts";
 import { reviewsContract } from "../src/ipc/reviews.ts";
+import { updatesContract } from "../src/ipc/updates.ts";
 
 describe("per-feature ipc contracts", () => {
   it("declare each channel in exactly one file, so a spread never replaces a schema", () => {
@@ -15,6 +16,7 @@ describe("per-feature ipc contracts", () => {
       githubContract,
       findingsContract,
       appContract,
+      updatesContract,
     ].flatMap((fragment) => Object.keys(fragment));
     expect(keys.filter((key, i) => keys.indexOf(key) !== i)).toEqual([]);
   });

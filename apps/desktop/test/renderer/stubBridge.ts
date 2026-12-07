@@ -62,6 +62,7 @@ export function stubBridge(initial: Project[] = [], reviews: Review[] = []): Stu
     searchResults: { reviews: [], findings: [], files: [] },
     errors: [],
     settings: DEFAULT_SETTINGS,
+    updateInfo: { version: "0.1.0", enabled: true, state: { status: "idle" } },
     catalog: {
       models: [
         { value: "opus", displayName: "Opus", description: "Most capable" },

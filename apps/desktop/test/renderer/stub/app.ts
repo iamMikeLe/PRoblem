@@ -23,4 +23,7 @@ export const appHandlers = {
     );
     return ok(null);
   },
+  "updates:get": ({ state }) => ok(state.updateInfo),
+  "updates:check": ({ state }) => ok(state.updateInfo.state),
+  "updates:install": () => ok(null),
 } satisfies StubHandlers;

@@ -25,6 +25,7 @@ import {
 import { useState } from "react";
 import { THEMES, ThemeNameSchema, useTheme } from "../../lib/theme.ts";
 import { useSettings, useUpdateSettings } from "./queries.ts";
+import { UpdateSettings } from "./UpdateSettings.tsx";
 
 const useStyles = makeStyles({
   root: {
@@ -55,6 +56,7 @@ export function SettingsPage() {
       <div className={styles.column}>
         <Subtitle1 as="h2">Settings</Subtitle1>
         <AppearanceSettings />
+        <UpdateSettings />
         {settings.error && (
           <MessageBar intent="error">
             <MessageBarBody>Could not load the settings: {settings.error.message}</MessageBarBody>

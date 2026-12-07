@@ -39,6 +39,9 @@ export const IPC_CHANNELS = [
   "dialog:pickFolder",
   "activity:list",
   "activity:markRead",
+  "updates:get",
+  "updates:check",
+  "updates:install",
 ] as const;
 
 export type IpcChannel = (typeof IPC_CHANNELS)[number];
