@@ -26,7 +26,7 @@ function describeState(state: UpdateState): string {
     case "downloaded":
       return `Version ${state.version} is ready: use "Update ready - restart" in the title bar.`;
     case "installing":
-      return "Restarting...";
+      return "Restarting…";
     case "idle":
     case "error":
       return "";
@@ -72,7 +72,7 @@ export function UpdateSettings() {
         >
           Check for updates
         </Button>
-        {busy && <Spinner size="tiny" />}
+        {busy && <Spinner size="tiny" aria-hidden />}
         {data && (
           <Text className={styles.muted} role="status">
             {describeState(data.state) ||

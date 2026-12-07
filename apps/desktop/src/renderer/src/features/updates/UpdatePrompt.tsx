@@ -10,7 +10,8 @@ const useStyles = makeStyles({
     alignItems: "center",
     gap: tokens.spacingHorizontalS,
   },
-  button: { whiteSpace: "nowrap", flexShrink: 0, WebkitAppRegion: "no-drag" },
+  // One width for both labels, so the search box does not jump when the label changes.
+  button: { whiteSpace: "nowrap", flexShrink: 0, minWidth: "190px", WebkitAppRegion: "no-drag" },
   error: {
     color: tokens.colorPaletteRedForeground1,
     minWidth: 0,
@@ -34,48 +35,44 @@ const useStyles = makeStyles({
 });
 
 /**
- * "Update ready - restart" in the title bar once an update is downloaded. The app restarts only
+ * "Update ready – restart" in the title bar once an update is downloaded. The app restarts only
  * on this click, and not while a review is running (the main process refuses and says so here).
  */
 export function UpdatePrompt() {
   const styles = useStyles();
   const state = useUpdateInfo().data?.state;
   const install = useInstallUpdate();
-  const downloaded = state?.status === "downloaded" ? state : undefined;
+  const version =
+    state?.status === "downloaded" || state?.status === "installing" ? state.version : "";
   const restarting = state?.status === "installing";
+  const announcement = restarting
+    ? "Restarting…"
+    : state?.status === "downloaded"
+      ? `Update ready: PRoblem ${version} is downloaded.`
+      : "";
 
   return (
     <div className={styles.root}>
       <span className={styles.announce} role="status">
-        {downloaded ? `Update ready: PRoblem ${downloaded.version} is downloaded.` : ""}
+        {announcement}
       </span>
       {install.error && (
         <Tooltip content={install.error.message} relationship="description">
-          <Caption1 className={styles.error} role="alert">
+          <Caption1 className={styles.error} role="alert" tabIndex={0}>
             {install.error.message}
           </Caption1>
         </Tooltip>
       )}
-      {restarting && (
-        <Button
-          className={styles.button}
-          appearance="primary"
-          icon={<Spinner size="tiny" />}
-          disabledFocusable
-        >
-          Restarting...
-        </Button>
-      )}
-      {downloaded && (
-        <Tooltip content={`PRoblem ${downloaded.version} is downloaded`} relationship="description">
+      {version && (
+        <Tooltip content={`PRoblem ${version} is downloaded`} relationship="description">
           <Button
             className={styles.button}
             appearance="primary"
-            icon={<ArrowSyncRegular />}
-            disabledFocusable={install.isPending}
+            icon={restarting ? <Spinner size="tiny" aria-hidden /> : <ArrowSyncRegular />}
+            disabledFocusable={restarting || install.isPending}
             onClick={() => install.mutate()}
           >
-            Update ready - restart
+            {restarting ? "Restarting…" : "Update ready – restart"}
           </Button>
         </Tooltip>
       )}

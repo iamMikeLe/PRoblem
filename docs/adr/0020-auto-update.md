@@ -46,11 +46,11 @@ released as a `.dmg` on GitHub. Constraints:
   downgrade every copy: a `latest-mac.yml` that claims a *higher* version but points at an older
   signed zip passes both checks. (An honestly older yml is ignored, because `allowDowngrade` is
   false.) Use a fine-grained, repo-only, short-lived token. Immutable releases do not stop a new
-  release, only edits to old ones. The adapter sets `allowDowngrade = false` explicitly, and the
+  release, only edits to old ones. The service sets `allowDowngrade = false` explicitly, through the adapter, and the
   code must **never set `autoUpdater.channel`**, which would turn downgrades on.
 - After the click the service is `installing`: it refuses a second install and new review turns
   (`review_busy`) until the app quits, because Squirrel fetches the zip for a few seconds first.
-  The title bar shows "Restarting...". If the restart fails, the `error` event ends the state.
+  A review being created also holds the restart back. The title bar shows "Restarting…". If the restart fails (a throw, an `error` event, or 60 seconds without quitting), the state becomes `error`.
 - A download that stays `available` without an error no longer blocks checks for good: after one
   check interval a new check may run.
 - **Open:** that the `zip` from `release:mac` keeps the notarization ticket must be checked once

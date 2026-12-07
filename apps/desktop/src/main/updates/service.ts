@@ -1,11 +1,14 @@
 import type { AppEvent, UpdateInfo, UpdateState } from "@problem/shared";
 import { AppFailure, type Logger } from "../errors.ts";
 
-/** What the service needs from `electron-updater`'s `autoUpdater`; `index.ts` adapts it. */
+/** What the service needs from `electron-updater`'s `autoUpdater`; `updates/adapter.ts` adapts it. */
 export interface Updater {
   /** Installing happens only on the user's click, never when the app quits. */
   autoInstallOnAppQuit: boolean;
-  /** Always false: a feed that claims a higher version must not install an older build. */
+  /**
+   * Always false: a feed whose version is lower than the running one is ignored. It does not
+   * stop a higher-version yml pointing at an older build (ADR 0020).
+   */
   allowDowngrade: boolean;
   on(
     event:
@@ -42,6 +45,11 @@ export interface UpdateService {
   install(): void;
   /** Throws `review_busy` while the app waits to restart: a new review turn would be cut off. */
   assertNotInstalling(): void;
+  /**
+   * Runs `task` (creating a review) unless the app is restarting; while it runs, `install()` is
+   * refused, because the new review's first turn would start during the quit.
+   */
+  guardStart<T>(task: () => Promise<T>): Promise<T>;
   /** Checks once and then every `intervalMs`, when enabled. */
   start(): void;
   stop(): void;
@@ -49,6 +57,8 @@ export interface UpdateService {
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 const MIN_GAP_MS = 60 * 1000;
+/** How long `installing` may last before the restart counts as failed. */
+const RESTART_TIMEOUT_MS = 60 * 1000;
 
 export function createUpdateService({
   updater,
@@ -64,11 +74,14 @@ export function createUpdateService({
   let checking = false;
   let lastCheck = 0;
   let availableSince = 0;
+  let starting = 0;
+  let restartTimer: NodeJS.Timeout | undefined;
 
   function set(next: UpdateState): void {
     if (JSON.stringify(next) === JSON.stringify(state)) return;
     if (next.status === "available" && state.status !== "available") availableSince = Date.now();
     state = next;
+    if (next.status !== "installing") clearTimeout(restartTimer);
     broadcast({ type: "app.update", state });
   }
 
@@ -101,7 +114,8 @@ export function createUpdateService({
     // checks (the button, the timer and a burst of clicks share this).
     // A download that makes no progress (no `error`, no `downloaded`) must not block checks for
     // good: after a whole interval, look again.
-    const stalled = state.status === "available" && Date.now() - availableSince >= intervalMs;
+    const stalled =
+      state.status === "available" && Date.now() - availableSince >= intervalMs - MIN_GAP_MS;
     const waiting =
       state.status === "downloaded" ||
       state.status === "installing" ||
@@ -120,6 +134,12 @@ export function createUpdateService({
     return state;
   }
 
+  function assertNotInstalling(): void {
+    if (state.status === "installing") {
+      throw new AppFailure("review_busy", "PRoblem is restarting to update. Try again after.");
+    }
+  }
+
   return {
     info: () => ({ version, enabled, state }),
     check,
@@ -127,7 +147,7 @@ export function createUpdateService({
       if (state.status !== "downloaded") {
         throw new AppFailure("invalid_request", "No update has been downloaded yet.");
       }
-      if (busy()) {
+      if (busy() || starting > 0) {
         throw new AppFailure(
           "review_busy",
           "A review is still running. Restart when it has finished, or stop it first.",
@@ -135,13 +155,28 @@ export function createUpdateService({
       }
       // Squirrel may take a few seconds to fetch the zip before the app quits.
       set({ status: "installing", version: state.version });
-      updater.quitAndInstall();
+      try {
+        updater.quitAndInstall();
+      } catch (error) {
+        fail(error);
+        return;
+      }
+      // If the app never quits, do not stay "Restarting" for good.
+      restartTimer = setTimeout(() => {
+        if (state.status === "installing") fail(new Error("Restart did not happen"));
+      }, RESTART_TIMEOUT_MS);
+      restartTimer.unref();
     },
-    assertNotInstalling() {
-      if (state.status === "installing") {
-        throw new AppFailure("review_busy", "PRoblem is restarting to update. Try again after.");
+    async guardStart(task) {
+      assertNotInstalling();
+      starting += 1;
+      try {
+        return await task();
+      } finally {
+        starting -= 1;
       }
     },
+    assertNotInstalling,
     start() {
       if (!enabled || timer) return;
       void check();
@@ -151,6 +186,7 @@ export function createUpdateService({
     stop() {
       if (timer) clearInterval(timer);
       timer = undefined;
+      clearTimeout(restartTimer);
     },
   };
 }
