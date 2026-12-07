@@ -9,6 +9,7 @@ function fakeUpdater(check: () => Promise<unknown>) {
   const listeners = new Map<string, (payload?: Payload) => void>();
   const updater: Updater = {
     autoInstallOnAppQuit: true,
+    allowDowngrade: true,
     on: (event, listener) => void listeners.set(event, listener),
     checkForUpdates: vi.fn(check),
     quitAndInstall: vi.fn(),
@@ -86,6 +87,48 @@ describe("update service", () => {
     fire("update-downloaded", { version: "0.2.0" });
     expect(() => service.install()).toThrow(/review is still running/);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second install and new review turns once it is restarting", () => {
+    const { service, fire, updater, states } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    expect(() => service.assertNotInstalling()).not.toThrow();
+    service.install();
+    expect(service.info().state).toEqual({ status: "installing", version: "0.2.0" });
+    expect(() => service.install()).toThrow(AppFailure);
+    expect(() => service.assertNotInstalling()).toThrow(/restarting/);
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    expect(states().at(-1)).toBe("installing");
+  });
+
+  it("goes back to the error state when the restart fails", () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    service.install();
+    fire("error", new Error("zip missing"));
+    expect(service.info().state).toEqual({ status: "error", message: "zip missing" });
+    expect(() => service.assertNotInstalling()).not.toThrow();
+  });
+
+  it("never allows a downgrade", () => {
+    expect(setup().updater.allowDowngrade).toBe(false);
+  });
+
+  it("lets a check run again when a download has stalled for a whole interval", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, fire, updater } = setup();
+      await service.check();
+      fire("update-available", { version: "0.2.0" });
+      vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000 - 1000);
+      await service.check();
+      expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 2000);
+      await service.check();
+      expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("skips a check right after another and while a download is running", async () => {

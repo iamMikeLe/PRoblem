@@ -44,4 +44,38 @@ describe("Updates", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("A review is still running.");
   });
+
+  it("shows the full install error as a description of the caption", async () => {
+    const message = "A review is still running. Restart when it has finished, or stop it first.";
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    api.installError = { code: "review_busy", message };
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+
+    fireEvent.mouseEnter(await screen.findByRole("alert"));
+    expect((await screen.findByRole("tooltip")).textContent).toBe(message);
+  });
+
+  it("shows Restarting... while the app waits to restart", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    act(() => api.emit({ type: "app.update", state: { status: "installing", version: "0.2.0" } }));
+    expect(await screen.findByRole("button", { name: /Restarting/ })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Update ready - restart/ })).toBeNull();
+  });
+
+  it("does not say the app is up to date next to a later error", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    expect(await screen.findByText("You are up to date.")).toBeTruthy();
+
+    act(() => api.emit({ type: "app.update", state: { status: "error", message: "offline" } }));
+    expect(await screen.findByText(/Could not update: offline/)).toBeTruthy();
+    expect(screen.queryByText("You are up to date.")).toBeNull();
+  });
 });
