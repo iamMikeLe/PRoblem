@@ -18,6 +18,8 @@ export default defineConfig({
           environment: "jsdom",
           include: ["test/renderer/**/*.test.{ts,tsx}"],
           setupFiles: ["test/renderer/setup.ts"],
+          // Fluent renders take ~0.1-1s alone but 5s+ when several worktrees share the CPU.
+          testTimeout: 15_000,
         },
       },
     ],
