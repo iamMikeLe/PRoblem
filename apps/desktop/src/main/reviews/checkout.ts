@@ -12,7 +12,7 @@ import {
 import { shortSha } from "./context.ts";
 import { findOpenInPlaceReview } from "./repository.ts";
 
-/** Prepares the in-place checkout; returns the branch to restore on close. */
+/** Prepares the in-place checkout; returns the branch to restore on close. Call only inside the project's CheckoutQueue. */
 export async function checkOutInPlace(
   db: DatabaseSync,
   projectId: string,
@@ -64,6 +64,7 @@ export async function undoCheckout(
  * Puts the project folder back after an in-place review, but only when that is safe: the folder
  * must still be exactly where the review left it (detached at the review's head, no uncommitted
  * changes). Anything else means the user has been working there, so it is left alone.
+ * Call only inside the project's CheckoutQueue.
  */
 export async function restoreProjectFolder(
   root: string,

@@ -52,7 +52,8 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
   const now = deps.now ?? (() => new Date());
   const ctx: ReviewContext = { db, gh, log, activity: deps.activity, now };
 
-  // In-place reviews of one project share its checkout: run their starts and closes one at a time.
+  // In-place reviews of one project share its checkout: starts, closes, refreshes and background
+  // checks of a project run one at a time.
   const serialized = createCheckoutQueue();
   const checkInBackground = createBackgroundChecker(ctx, serialized);
 

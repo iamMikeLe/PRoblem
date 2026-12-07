@@ -5,10 +5,10 @@ import { git } from "../gitFixture.ts";
 import { failureCode, PR_URL, useReviewHarness } from "./reviewHarness.ts";
 
 describe("in-place reviews", () => {
-  const h = useReviewHarness();
+  const harness = useReviewHarness();
 
   it("checks out the head detached, allows one per project, and restores the branch on close", async () => {
-    const { fx, reviews, request } = h;
+    const { fx, reviews, request } = harness;
     const review = await reviews.create(request({ isolated: false }));
     expect(review.workdir).toBe(fx.repo);
     expect(git(fx.repo, "rev-parse", "HEAD")).toBe(fx.featureSha);
@@ -29,24 +29,24 @@ describe("in-place reviews", () => {
   });
 
   it("refuses to start over uncommitted changes", async () => {
-    await writeFile(join(h.fx.repo, "a.txt"), "edited\n");
-    expect(await failureCode(() => h.reviews.create(h.request({ isolated: false })))).toBe(
-      "local_changes",
-    );
-    expect(git(h.fx.repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
+    await writeFile(join(harness.fx.repo, "a.txt"), "edited\n");
+    expect(
+      await failureCode(() => harness.reviews.create(harness.request({ isolated: false }))),
+    ).toBe("local_changes");
+    expect(git(harness.fx.repo, "symbolic-ref", "--short", "HEAD")).toBe("main");
   });
 
   it("serializes parallel in-place starts so only one wins", async () => {
     const results = await Promise.allSettled([
-      h.reviews.create(h.request({ isolated: false })),
-      h.reviews.create(h.request({ isolated: false, source: PR_URL })),
+      harness.reviews.create(harness.request({ isolated: false })),
+      harness.reviews.create(harness.request({ isolated: false, source: PR_URL })),
     ]);
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(h.reviews.list()).toHaveLength(1);
+    expect(harness.reviews.list()).toHaveLength(1);
   });
 
   it("refuses an in-place checkout that would overwrite an ignored local file", async () => {
-    const { fx, reviews, request } = h;
+    const { fx, reviews, request } = harness;
     await writeFile(join(fx.repo, ".gitignore"), ".env\nbuild/\n");
     git(fx.repo, "add", ".gitignore");
     git(fx.repo, "commit", "--quiet", "-m", "ignore .env");

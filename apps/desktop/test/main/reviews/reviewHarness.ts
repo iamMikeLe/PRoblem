@@ -22,42 +22,40 @@ export async function failureCode(action: () => unknown): Promise<string> {
 }
 
 export interface ReviewHarness {
-  db: DatabaseSync;
-  dir: string;
-  fx: GitHubFixture;
-  project: Project;
-  projects: ProjectService;
-  reviews: ReviewService;
-  gh: GhClient;
+  readonly db: DatabaseSync;
+  readonly dir: string;
+  readonly fx: GitHubFixture;
+  readonly project: Project;
+  readonly projects: ProjectService;
+  readonly reviews: ReviewService;
+  readonly gh: GhClient;
   request(overrides?: Partial<CreateReviewRequest>): CreateReviewRequest;
 }
 
 /** A review service over a temporary GitHub-like fixture, rebuilt before each test. */
 export function useReviewHarness(): ReviewHarness {
   let cleanup: () => Promise<void>;
-  const h = {
-    request: (overrides: Partial<CreateReviewRequest> = {}): CreateReviewRequest => ({
-      projectId: h.project.id,
-      source: "feature",
-      isolated: true,
-      prompt: DEFAULT_REVIEW_PROMPT,
-      ...overrides,
-    }),
-  } as ReviewHarness;
+  let db: DatabaseSync;
+  let dir: string;
+  let fx: GitHubFixture;
+  let project: Project;
+  let projects: ProjectService;
+  let reviews: ReviewService;
+  let gh: GhClient;
 
   beforeEach(async () => {
-    ({ dir: h.dir, cleanup } = await makeTempDir());
-    h.fx = makeGitHubFixture(h.dir);
-    h.db = openDatabase(":memory:");
-    h.projects = createProjectService({ db: h.db, home: h.dir, log: silentLogger });
-    h.project = await h.projects.create({ path: h.fx.repo });
-    h.gh = {
+    ({ dir, cleanup } = await makeTempDir());
+    fx = makeGitHubFixture(dir);
+    db = openDatabase(":memory:");
+    projects = createProjectService({ db, home: dir, log: silentLogger });
+    project = await projects.create({ path: fx.repo });
+    gh = {
       viewPullRequest: vi.fn(async () => ({
         number: 7,
         title: "Retry idempotent webhooks",
         url: PR_URL,
         headRefName: "feature",
-        headRefOid: h.fx.featureSha,
+        headRefOid: fx.featureSha,
         baseRefName: "main",
       })),
       pullRequestsForBranch: vi.fn(async () => []),
@@ -68,18 +66,47 @@ export function useReviewHarness(): ReviewHarness {
         throw new Error("not used");
       }),
     };
-    h.reviews = createReviewService({
-      db: h.db,
-      worktreesDir: join(h.dir, "worktrees"),
-      gh: h.gh,
+    reviews = createReviewService({
+      db,
+      worktreesDir: join(dir, "worktrees"),
+      gh,
       log: silentLogger,
     });
   });
 
   afterEach(async () => {
-    h.db.close();
+    db.close();
     await cleanup();
   });
 
-  return h;
+  return {
+    get db() {
+      return db;
+    },
+    get dir() {
+      return dir;
+    },
+    get fx() {
+      return fx;
+    },
+    get project() {
+      return project;
+    },
+    get projects() {
+      return projects;
+    },
+    get reviews() {
+      return reviews;
+    },
+    get gh() {
+      return gh;
+    },
+    request: (overrides = {}) => ({
+      projectId: project.id,
+      source: "feature",
+      isolated: true,
+      prompt: DEFAULT_REVIEW_PROMPT,
+      ...overrides,
+    }),
+  };
 }
