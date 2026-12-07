@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-/** Where the app's self-update stands. `downloaded` is the only state that can be installed. */
+/** Where the app's self-update stands. `downloaded` is the only state that can be installed; `installing` follows the click. */
 export const UpdateStateSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("idle") }),
   z.object({ status: z.literal("checking") }),
   z.object({ status: z.literal("available"), version: z.string() }),
   z.object({ status: z.literal("downloaded"), version: z.string() }),
+  /** The restart was asked for; the app quits soon. Nothing else may start meanwhile. */
+  z.object({ status: z.literal("installing"), version: z.string() }),
   z.object({ status: z.literal("error"), message: z.string() }),
 ]);
 export type UpdateState = z.infer<typeof UpdateStateSchema>;

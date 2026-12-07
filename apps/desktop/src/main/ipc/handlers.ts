@@ -74,6 +74,7 @@ export function createHandlers({
     "projects:branches": ({ id }) => reviews.branches(id),
     "reviews:list": () => reviews.list(),
     "reviews:create": async (input) => {
+      updates.assertNotInstalling();
       const review = await reviews.create(input);
       // Claude starts reviewing right away, knowing what reviewers already said on the PR.
       sessions.start(review, await github.firstDigest(review));
@@ -89,6 +90,7 @@ export function createHandlers({
       return sessions.entries(id);
     },
     "reviews:send": (input) => {
+      updates.assertNotInstalling();
       sessions.send(input);
       return null;
     },

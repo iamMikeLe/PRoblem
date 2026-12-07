@@ -27,6 +27,7 @@ import { createProjectService } from "./projects/service.ts";
 import { createReviewService } from "./reviews/service.ts";
 import { createSearchService } from "./search/service.ts";
 import { getSettings, updateSettings } from "./settings/repository.ts";
+import { adaptUpdater } from "./updates/adapter.ts";
 import { createUpdateService } from "./updates/service.ts";
 import { createMainWindow } from "./window.ts";
 
@@ -168,17 +169,7 @@ async function start(): Promise<void> {
   });
   // Only an installed build looks for updates: never `pnpm dev`, never the end-to-end test.
   const updates = createUpdateService({
-    updater: {
-      get autoInstallOnAppQuit() {
-        return autoUpdater.autoInstallOnAppQuit;
-      },
-      set autoInstallOnAppQuit(value: boolean) {
-        autoUpdater.autoInstallOnAppQuit = value;
-      },
-      on: (event, listener) => void autoUpdater.on(event, listener),
-      checkForUpdates: () => autoUpdater.checkForUpdates(),
-      quitAndInstall: () => autoUpdater.quitAndInstall(),
-    },
+    updater: adaptUpdater(autoUpdater),
     broadcast,
     log,
     version: app.getVersion(),

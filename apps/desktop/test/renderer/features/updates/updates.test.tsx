@@ -54,7 +54,9 @@ describe("Updates", () => {
     act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
     fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
 
-    fireEvent.mouseEnter(await screen.findByRole("alert"));
+    const caption = await screen.findByRole("alert");
+    fireEvent.pointerEnter(caption);
+    fireEvent.mouseEnter(caption);
     expect((await screen.findByRole("tooltip")).textContent).toBe(message);
   });
 

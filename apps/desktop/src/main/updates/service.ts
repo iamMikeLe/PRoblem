@@ -5,6 +5,8 @@ import { AppFailure, type Logger } from "../errors.ts";
 export interface Updater {
   /** Installing happens only on the user's click, never when the app quits. */
   autoInstallOnAppQuit: boolean;
+  /** Always false: a feed that claims a higher version must not install an older build. */
+  allowDowngrade: boolean;
   on(
     event:
       | "checking-for-update"
@@ -36,8 +38,10 @@ export interface UpdateService {
   info(): UpdateInfo;
   /** Checks now. Never throws: a failure becomes the `error` state. */
   check(): Promise<UpdateState>;
-  /** Quits and installs; only when an update is downloaded. */
+  /** Quits and installs; only when an update is downloaded, and once. */
   install(): void;
+  /** Throws `review_busy` while the app waits to restart: a new review turn would be cut off. */
+  assertNotInstalling(): void;
   /** Checks once and then every `intervalMs`, when enabled. */
   start(): void;
   stop(): void;
@@ -59,9 +63,11 @@ export function createUpdateService({
   let timer: NodeJS.Timeout | undefined;
   let checking = false;
   let lastCheck = 0;
+  let availableSince = 0;
 
   function set(next: UpdateState): void {
     if (JSON.stringify(next) === JSON.stringify(state)) return;
+    if (next.status === "available" && state.status !== "available") availableSince = Date.now();
     state = next;
     broadcast({ type: "app.update", state });
   }
@@ -78,6 +84,7 @@ export function createUpdateService({
 
   if (enabled) {
     updater.autoInstallOnAppQuit = false;
+    updater.allowDowngrade = false;
     updater.on("checking-for-update", () => set({ status: "checking" }));
     updater.on("update-available", (info) =>
       set({ status: "available", version: versionOf(info) }),
@@ -92,7 +99,13 @@ export function createUpdateService({
   async function check(): Promise<UpdateState> {
     // Never replace a finished or running download with a new check, and keep a minute between
     // checks (the button, the timer and a burst of clicks share this).
-    const waiting = state.status === "downloaded" || state.status === "available";
+    // A download that makes no progress (no `error`, no `downloaded`) must not block checks for
+    // good: after a whole interval, look again.
+    const stalled = state.status === "available" && Date.now() - availableSince >= intervalMs;
+    const waiting =
+      state.status === "downloaded" ||
+      state.status === "installing" ||
+      (state.status === "available" && !stalled);
     if (!enabled || waiting || checking || Date.now() - lastCheck < MIN_GAP_MS) return state;
     checking = true;
     lastCheck = Date.now();
@@ -120,7 +133,14 @@ export function createUpdateService({
           "A review is still running. Restart when it has finished, or stop it first.",
         );
       }
+      // Squirrel may take a few seconds to fetch the zip before the app quits.
+      set({ status: "installing", version: state.version });
       updater.quitAndInstall();
+    },
+    assertNotInstalling() {
+      if (state.status === "installing") {
+        throw new AppFailure("review_busy", "PRoblem is restarting to update. Try again after.");
+      }
     },
     start() {
       if (!enabled || timer) return;

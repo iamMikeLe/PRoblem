@@ -15,7 +15,7 @@ const useStyles = makeStyles({
   root: {
     gridArea: "title",
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) minmax(160px, 560px) minmax(max-content, 1fr)",
+    gridTemplateColumns: "minmax(max-content, 1fr) minmax(160px, 560px) minmax(max-content, 1fr)",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalL,
@@ -28,10 +28,11 @@ const useStyles = makeStyles({
   mac: { paddingLeft: "88px" },
   // Room for the Windows/Linux caption buttons drawn over the bar.
   overlay: { paddingRight: "152px" },
-  brand: { fontWeight: tokens.fontWeightSemibold },
+  brand: { fontWeight: tokens.fontWeightSemibold, whiteSpace: "nowrap", flexShrink: 0 },
   interactive: { WebkitAppRegion: "no-drag" },
   search: { width: "100%", minWidth: 0 },
   end: {
+    minWidth: 0,
     display: "flex",
     justifyContent: "flex-end",
     alignItems: "center",

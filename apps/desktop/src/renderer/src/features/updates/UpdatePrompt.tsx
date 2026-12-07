@@ -1,13 +1,23 @@
-import { Button, Caption1, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
+import { Button, Caption1, makeStyles, Spinner, Tooltip, tokens } from "@fluentui/react-components";
 import { ArrowSyncRegular } from "@fluentui/react-icons";
 import { useInstallUpdate, useUpdateInfo } from "./queries.ts";
 
 const useStyles = makeStyles({
-  root: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexShrink: 0 },
+  root: {
+    position: "relative",
+    minWidth: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
   button: { whiteSpace: "nowrap", flexShrink: 0, WebkitAppRegion: "no-drag" },
   error: {
     color: tokens.colorPaletteRedForeground1,
+    minWidth: 0,
+    flexShrink: 1,
     maxWidth: "240px",
+    // The title bar drags the window; a tooltip needs the pointer.
+    WebkitAppRegion: "no-drag",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
@@ -32,6 +42,7 @@ export function UpdatePrompt() {
   const state = useUpdateInfo().data?.state;
   const install = useInstallUpdate();
   const downloaded = state?.status === "downloaded" ? state : undefined;
+  const restarting = state?.status === "installing";
 
   return (
     <div className={styles.root}>
@@ -39,9 +50,21 @@ export function UpdatePrompt() {
         {downloaded ? `Update ready: PRoblem ${downloaded.version} is downloaded.` : ""}
       </span>
       {install.error && (
-        <Caption1 className={styles.error} role="alert" title={install.error.message}>
-          {install.error.message}
-        </Caption1>
+        <Tooltip content={install.error.message} relationship="description">
+          <Caption1 className={styles.error} role="alert">
+            {install.error.message}
+          </Caption1>
+        </Tooltip>
+      )}
+      {restarting && (
+        <Button
+          className={styles.button}
+          appearance="primary"
+          icon={<Spinner size="tiny" />}
+          disabledFocusable
+        >
+          Restarting...
+        </Button>
       )}
       {downloaded && (
         <Tooltip content={`PRoblem ${downloaded.version} is downloaded`} relationship="description">
