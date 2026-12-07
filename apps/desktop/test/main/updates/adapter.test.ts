@@ -18,6 +18,10 @@ describe("updater adapter", () => {
     expect(raw.autoInstallOnAppQuit).toBe(false);
     expect(raw.allowDowngrade).toBe(false);
 
+    const listener = vi.fn();
+    updater.on("error", listener);
+    expect(raw.on).toHaveBeenCalledWith("error", listener);
+
     void updater.checkForUpdates();
     updater.quitAndInstall();
     expect(raw.checkForUpdates).toHaveBeenCalledOnce();

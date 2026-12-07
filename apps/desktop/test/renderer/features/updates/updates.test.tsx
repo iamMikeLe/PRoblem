@@ -17,7 +17,7 @@ describe("Updates", () => {
     expect(screen.queryByRole("button", { name: /Update ready/ })).toBeNull();
 
     act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
-    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready – restart/ }));
 
     await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain("updates:install"));
   });
@@ -40,7 +40,7 @@ describe("Updates", () => {
 
     act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
     expect(await screen.findByText(/Update ready: PRoblem 0\.2\.0/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready – restart/ }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("A review is still running.");
   });
@@ -52,7 +52,7 @@ describe("Updates", () => {
     renderApp();
     await screen.findByRole("button", { name: /Keyboard shortcuts/ });
     act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
-    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready – restart/ }));
 
     const caption = await screen.findByRole("alert");
     fireEvent.pointerEnter(caption);
@@ -60,13 +60,25 @@ describe("Updates", () => {
     expect((await screen.findByRole("tooltip")).textContent).toBe(message);
   });
 
-  it("shows Restarting... while the app waits to restart", async () => {
+  it("shows Restarting… while the app waits to restart", async () => {
     const api = stubBridge([makeProject("p1", "payments-api")]);
     renderApp();
     await screen.findByRole("button", { name: /Keyboard shortcuts/ });
     act(() => api.emit({ type: "app.update", state: { status: "installing", version: "0.2.0" } }));
     expect(await screen.findByRole("button", { name: /Restarting/ })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Update ready - restart/ })).toBeNull();
+    expect((await screen.findAllByRole("status")).map((e) => e.textContent)).toContain(
+      "Restarting…",
+    );
+  });
+
+  it("lets keyboard users reach the install error", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    api.installError = { code: "review_busy", message: "A review is still running." };
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready – restart/ }));
+    expect((await screen.findByRole("alert")).getAttribute("tabindex")).toBe("0");
   });
 
   it("does not say the app is up to date next to a later error", async () => {

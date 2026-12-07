@@ -120,12 +120,69 @@ describe("update service", () => {
       const { service, fire, updater } = setup();
       await service.check();
       fire("update-available", { version: "0.2.0" });
-      vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000 - 1000);
+      vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000 - 61 * 1000);
       await service.check();
       expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
       vi.setSystemTime(Date.now() + 2000);
       await service.check();
       expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses an install while a review is being created, and creating once restarting", async () => {
+    const { service, fire, updater } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const creating = service.guardStart(() => new Promise<string>((r) => (finish = () => r("ok"))));
+    expect(() => service.install()).toThrow(/review is still running/);
+    finish();
+    await expect(creating).resolves.toBe("ok");
+    service.install();
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    await expect(service.guardStart(async () => "x")).rejects.toThrow(/restarting/);
+  });
+
+  it("releases the guard when creating fails", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    await expect(service.guardStart(async () => Promise.reject(new Error("boom")))).rejects.toThrow(
+      "boom",
+    );
+    expect(() => service.install()).not.toThrow();
+  });
+
+  it("goes to the error state when quitAndInstall throws", () => {
+    const { service, fire, updater } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    vi.mocked(updater.quitAndInstall).mockImplementation(() => {
+      throw new Error("no quit");
+    });
+    expect(() => service.install()).not.toThrow();
+    expect(service.info().state).toEqual({ status: "error", message: "no quit" });
+  });
+
+  it("gives up on a restart that never happens, and not after stop()", () => {
+    vi.useFakeTimers();
+    try {
+      const first = setup();
+      first.fire("update-downloaded", { version: "0.2.0" });
+      first.service.install();
+      vi.advanceTimersByTime(59_000);
+      expect(first.service.info().state.status).toBe("installing");
+      vi.advanceTimersByTime(2_000);
+      expect(first.service.info().state).toEqual({
+        status: "error",
+        message: "Restart did not happen",
+      });
+
+      const second = setup();
+      second.fire("update-downloaded", { version: "0.2.0" });
+      second.service.install();
+      second.service.stop();
+      vi.advanceTimersByTime(120_000);
+      expect(second.service.info().state.status).toBe("installing");
     } finally {
       vi.useRealTimers();
     }
