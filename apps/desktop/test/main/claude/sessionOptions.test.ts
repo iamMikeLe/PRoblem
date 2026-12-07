@@ -153,7 +153,13 @@ describe("session service options", () => {
       GIT_LFS_SKIP_SMUDGE: "1",
       GIT_TERMINAL_PROMPT: "0",
     });
-    for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "NPM_TOKEN", "GIT_DIR"]) {
+    for (const key of [
+      "GH_TOKEN",
+      "GITHUB_TOKEN",
+      "AWS_SECRET_ACCESS_KEY",
+      "NPM_TOKEN",
+      "GIT_DIR",
+    ]) {
       expect(env).not.toHaveProperty(key);
     }
   });
