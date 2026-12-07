@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -7,12 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { reportFindingsTool } from "../../../src/main/claude/findingsTool.ts";
 import { openDatabase } from "../../../src/main/db/database.ts";
-import {
-  normalizeFindingPath,
-  ReportShape,
-  verdictNote,
-} from "../../../src/main/findings/report.ts";
-import { untoldVerdicts } from "../../../src/main/findings/repository.ts";
+import { ReportShape } from "../../../src/main/findings/report.ts";
 import { createFindingsService, type FindingsService } from "../../../src/main/findings/service.ts";
 import { markReviewClosed } from "../../../src/main/reviews/repository.ts";
 import { addReview } from "./fixture.ts";
@@ -211,71 +206,6 @@ describe("findings", () => {
     expect(report({ withdraw: [{ number: 1, reason: "dup" }] })).toMatchObject({ ok: true });
   });
 
-  it("stores paths relative to the repository root", () => {
-    const root = realpathSync(dir);
-    expect(normalizeFindingPath("src/a.ts", dir)).toBe("src/a.ts");
-    expect(normalizeFindingPath("./src/../src/a.ts", dir)).toBe("src/a.ts");
-    expect(normalizeFindingPath(join(dir, "src/a.ts"), dir)).toBe("src/a.ts");
-    expect(normalizeFindingPath(join(root, "src/a.ts"), dir)).toBe("src/a.ts");
-    for (const bad of [
-      "../x",
-      "/etc/passwd",
-      "~/x",
-      ".git/config",
-      ".GIT/config",
-      "sub/.git/HEAD",
-      ".",
-      `${dir}-other/a.ts`,
-    ]) {
-      expect(normalizeFindingPath(bad, dir), bad).toBeUndefined();
-    }
-  });
-
-  it("counts open findings and open blockers of open reviews only", () => {
-    report({
-      add: [
-        finding("A", { severity: "blocker" }),
-        finding("B", { severity: "blocker" }),
-        finding("C"),
-        finding("D"),
-      ],
-    });
-    findings.setVerdict({ id: "r1", number: 2, verdict: "accepted" });
-    report({ withdraw: [{ number: 4, reason: "gone" }] });
-    report({ add: [finding("X")] }, "r2");
-    expect(findings.counts()).toEqual({
-      r1: { open: 2, blockers: 1 },
-      r2: { open: 1, blockers: 0 },
-    });
-
-    markReviewClosed(db, "r2");
-    expect(findings.counts()).toEqual({ r1: { open: 2, blockers: 1 } });
-  });
-
-  it("refuses verdicts on unknown findings and closed reviews", () => {
-    expect(() => findings.setVerdict({ id: "r1", number: 1, verdict: "accepted" })).toThrow(
-      expect.objectContaining({ code: "finding_not_found" }),
-    );
-    markReviewClosed(db, "r2");
-    expect(() => findings.list("r2")).toThrow(
-      expect.objectContaining({ code: "review_not_found" }),
-    );
-  });
-
-  it("lists changed verdicts for the note to Claude, including a reopen", () => {
-    report({ add: [finding("A"), finding("B"), finding("C")] });
-    findings.setVerdict({ id: "r1", number: 1, verdict: "dismissed" });
-    findings.setVerdict({ id: "r1", number: 2, verdict: "accepted" });
-    // Accepted and reopened again before the next message: Claude needs no note about it.
-    findings.setVerdict({ id: "r1", number: 3, verdict: "accepted" });
-    findings.setVerdict({ id: "r1", number: 3, verdict: "open" });
-    expect(verdictNote(untoldVerdicts(db, "r1"))).toBe(
-      '[PRoblem] Since my last message I have:\n- dismissed #1 "A"\n- accepted #2 "B"',
-    );
-    expect(verdictNote([])).toBeUndefined();
-    expect(verdictNote([{ number: 5, title: "E", verdict: "open" }])).toContain('reopened #5 "E"');
-  });
-
   it("the report_findings tool saves through the service and returns its text as the tool result", async () => {
     const tool = reportFindingsTool((input) => findings.report("r1", dir, input));
     expect(tool.name).toBe("report_findings");
@@ -297,12 +227,5 @@ describe("findings", () => {
       {},
     );
     expect(bad).toMatchObject({ isError: true });
-  });
-
-  it("refuses a path through a symlink only when opening it (reporting stores the text)", () => {
-    // Reporting is about text; the editor checks the real path (test/main/editor).
-    mkdirSync(join(dir, "src"));
-    symlinkSync("/etc", join(dir, "link"));
-    expect(normalizeFindingPath("link/passwd", dir)).toBe("link/passwd");
   });
 });

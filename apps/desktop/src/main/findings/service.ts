@@ -9,7 +9,8 @@ import type {
 import { AppFailure } from "../errors.ts";
 import { getReviewRecord } from "../reviews/repository.ts";
 import { applyReport, type ReportOutcome } from "./report.ts";
-import { countFindings, getSecurityScan, listFindings, setVerdict } from "./repository.ts";
+import { countFindings, listFindings, setVerdict } from "./repository.ts";
+import { getSecurityScan } from "./scans.ts";
 
 export interface FindingsServiceDeps {
   db: DatabaseSync;
