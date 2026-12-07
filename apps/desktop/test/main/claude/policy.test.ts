@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ALL_COMMANDS, type Grant } from "../../../src/main/claude/grants.ts";
+import { GIT } from "../../../src/main/claude/gitSpecs.ts";
 import {
   decideBashCommand,
   decideToolUse,
@@ -30,6 +31,24 @@ describe("review permission gate", () => {
       "  git log --stat  ",
     ])("allows %s", (command) => {
       expect(decideBashCommand(command)).toMatchObject({ allow: true });
+    });
+
+    it.each(["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"])(
+      "denies git %s: inherited object keys are not git subcommands",
+      (name) => {
+        expect(decideBashCommand(`git ${name}`)).toMatchObject({
+          allow: false,
+          reason: expect.stringContaining("Command refused"),
+        });
+        expect(decideBashCommand(`git ${name} --stat`)).toMatchObject({ allow: false });
+      },
+    );
+
+    it("keeps the spec table from being changed at runtime", () => {
+      expect(Object.isFrozen(GIT)).toBe(true);
+      expect(Object.isFrozen(GIT.diff)).toBe(true);
+      expect(Object.isFrozen(GIT.diff?.flags)).toBe(true);
+      expect(Object.isFrozen(GIT.diff?.forced)).toBe(true);
     });
 
     it("adds --no-ext-diff and --no-textconv so the user's converters never run on PR files", () => {
