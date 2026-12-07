@@ -14,7 +14,8 @@ released as a `.dmg` on GitHub. Constraints:
 ## Options
 1. **electron-updater 6.8.11** (MIT): reads `latest-mac.yml` from the release, downloads and
    verifies the zip, installs on `quitAndInstall`. Built to pair with electron-builder, which
-   already builds the app. Con: a runtime dependency (it must be in `dependencies`, not bundled).
+   already builds the app. Con: a new dependency; it is listed in `dependencies` and, like the
+   other packages, bundled into `out/main` by electron-vite (to be confirmed on a real release).
 2. **Electron's built-in `autoUpdater`** (Squirrel.Mac): no dependency, but needs an update server
    speaking its JSON format; GitHub Releases does not.
 3. **A "new version available" link** to the release page: nothing to sign or verify, but the user
@@ -36,12 +37,14 @@ released as a `.dmg` on GitHub. Constraints:
   that click. Settings shows the version and a "Check for updates" button.
 
 ## Consequences
-- Updates download in the background; an installed app quits into the new version only on the
-  click (electron-updater's default also installs a downloaded update when the app is quit
-  normally, which is not a surprise restart).
-- The app is as trusted as its release: the updater verifies the zip's hash from `latest-mac.yml`
-  and macOS checks the signature of the new app. A leaked `GH_TOKEN` with release access would be
-  a way to ship malicious updates: keep it scoped to this repository.
+- Updates download in the background and install only on the click: `autoInstallOnAppQuit` is
+  turned off, so a normal quit never installs. The click is refused while a review is running
+  (`review_busy`), because a restart would cut it off.
+- Checks are at least a minute apart and skipped while a download runs.
+- The updater verifies the zip's hash from `latest-mac.yml`, and macOS accepts only an app signed
+  by the same developer, so a leaked `GH_TOKEN` cannot ship a new malicious binary. It can publish
+  a release whose `latest-mac.yml` points to an older signed build, downgrading every copy. Use a
+  fine-grained, repo-only, short-lived token, and turn on immutable releases.
 - **Open:** that the `zip` from `release:mac` keeps the notarization ticket must be checked once
   on a real release (see the PR).
 - Windows and Linux builds are not published, so they do not update.

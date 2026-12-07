@@ -169,6 +169,12 @@ async function start(): Promise<void> {
   // Only an installed build looks for updates: never `pnpm dev`, never the end-to-end test.
   const updates = createUpdateService({
     updater: {
+      get autoInstallOnAppQuit() {
+        return autoUpdater.autoInstallOnAppQuit;
+      },
+      set autoInstallOnAppQuit(value: boolean) {
+        autoUpdater.autoInstallOnAppQuit = value;
+      },
       on: (event, listener) => void autoUpdater.on(event, listener),
       checkForUpdates: () => autoUpdater.checkForUpdates(),
       quitAndInstall: () => autoUpdater.quitAndInstall(),
@@ -177,6 +183,7 @@ async function start(): Promise<void> {
     log,
     version: app.getVersion(),
     enabled: app.isPackaged && !e2e,
+    busy: () => reviews.list().some((review) => sessions.isBusy(review.id)),
   });
   sessions.recover();
   registerIpc(

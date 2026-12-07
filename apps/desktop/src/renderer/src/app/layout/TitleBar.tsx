@@ -7,15 +7,15 @@ import {
   Tooltip,
   tokens,
 } from "@fluentui/react-components";
-import { ArrowSyncRegular, KeyboardRegular } from "@fluentui/react-icons";
+import { KeyboardRegular } from "@fluentui/react-icons";
 import { GlobalSearch, type SearchTarget } from "../../features/search/GlobalSearch.tsx";
-import { useInstallUpdate, useUpdateInfo } from "../../features/updates/queries.ts";
+import { UpdatePrompt } from "../../features/updates/UpdatePrompt.tsx";
 
 const useStyles = makeStyles({
   root: {
     gridArea: "title",
     display: "grid",
-    gridTemplateColumns: "1fr minmax(240px, 560px) 1fr",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(160px, 560px) minmax(max-content, 1fr)",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalL,
@@ -48,8 +48,6 @@ export function TitleBar({
 }) {
   const styles = useStyles();
   const platform = window.problem?.platform;
-  const update = useUpdateInfo().data?.state;
-  const install = useInstallUpdate();
 
   return (
     <header
@@ -64,20 +62,7 @@ export function TitleBar({
         <GlobalSearch onOpen={onOpen} />
       </div>
       <div className={styles.end}>
-        {update?.status === "downloaded" && (
-          <Tooltip content={`PRoblem ${update.version} is downloaded`} relationship="description">
-            <Button
-              className={styles.interactive}
-              appearance="primary"
-              size="small"
-              icon={<ArrowSyncRegular />}
-              disabled={install.isPending}
-              onClick={() => install.mutate()}
-            >
-              Update ready - restart
-            </Button>
-          </Tooltip>
-        )}
+        <UpdatePrompt />
         <Tooltip content="Keyboard shortcuts (?)" relationship="label">
           <Button
             className={styles.interactive}

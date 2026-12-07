@@ -25,5 +25,5 @@ export const appHandlers = {
   },
   "updates:get": ({ state }) => ok(state.updateInfo),
   "updates:check": ({ state }) => ok(state.updateInfo.state),
-  "updates:install": () => ok(null),
+  "updates:install": ({ state }) => (state.installError ? fail(state.installError) : ok(null)),
 } satisfies StubHandlers;

@@ -3,6 +3,8 @@ import { AppFailure, type Logger } from "../errors.ts";
 
 /** What the service needs from `electron-updater`'s `autoUpdater`; `index.ts` adapts it. */
 export interface Updater {
+  /** Installing happens only on the user's click, never when the app quits. */
+  autoInstallOnAppQuit: boolean;
   on(
     event:
       | "checking-for-update"
@@ -26,6 +28,8 @@ export interface UpdateServiceDeps {
   enabled: boolean;
   /** How often to look again after the first check; default 4 hours. */
   intervalMs?: number;
+  /** True while a review is running: restarting then would cut it off. */
+  busy?: () => boolean;
 }
 
 export interface UpdateService {
@@ -40,6 +44,7 @@ export interface UpdateService {
 }
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
+const MIN_GAP_MS = 60 * 1000;
 
 export function createUpdateService({
   updater,
@@ -48,9 +53,12 @@ export function createUpdateService({
   version,
   enabled,
   intervalMs = FOUR_HOURS,
+  busy = () => false,
 }: UpdateServiceDeps): UpdateService {
   let state: UpdateState = { status: "idle" };
   let timer: NodeJS.Timeout | undefined;
+  let checking = false;
+  let lastCheck = 0;
 
   function set(next: UpdateState): void {
     if (JSON.stringify(next) === JSON.stringify(state)) return;
@@ -69,6 +77,7 @@ export function createUpdateService({
   };
 
   if (enabled) {
+    updater.autoInstallOnAppQuit = false;
     updater.on("checking-for-update", () => set({ status: "checking" }));
     updater.on("update-available", (info) =>
       set({ status: "available", version: versionOf(info) }),
@@ -81,13 +90,19 @@ export function createUpdateService({
   }
 
   async function check(): Promise<UpdateState> {
-    // Never replace a finished download with a new check: the restart prompt stays.
-    if (!enabled || state.status === "downloaded") return state;
+    // Never replace a finished or running download with a new check, and keep a minute between
+    // checks (the button, the timer and a burst of clicks share this).
+    const waiting = state.status === "downloaded" || state.status === "available";
+    if (!enabled || waiting || checking || Date.now() - lastCheck < MIN_GAP_MS) return state;
+    checking = true;
+    lastCheck = Date.now();
     set({ status: "checking" });
     try {
       await updater.checkForUpdates();
     } catch (error) {
       fail(error);
+    } finally {
+      checking = false;
     }
     return state;
   }
@@ -98,6 +113,12 @@ export function createUpdateService({
     install() {
       if (state.status !== "downloaded") {
         throw new AppFailure("invalid_request", "No update has been downloaded yet.");
+      }
+      if (busy()) {
+        throw new AppFailure(
+          "review_busy",
+          "A review is still running. Restart when it has finished, or stop it first.",
+        );
       }
       updater.quitAndInstall();
     },

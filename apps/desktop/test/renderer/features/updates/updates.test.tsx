@@ -31,4 +31,17 @@ describe("Updates", () => {
     fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
     await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain("updates:check"));
   });
+
+  it("announces the update and shows why a restart was refused", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    api.installError = { code: "review_busy", message: "A review is still running." };
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    expect(await screen.findByText(/Update ready: PRoblem 0\.2\.0/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("A review is still running.");
+  });
 });

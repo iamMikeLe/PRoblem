@@ -3,6 +3,7 @@ import {
   MessageBar,
   MessageBarBody,
   makeStyles,
+  Spinner,
   Subtitle2,
   Text,
   tokens,
@@ -46,7 +47,7 @@ export function UpdateSettings() {
       </Subtitle2>
       {data && <Text>Version {data.version}</Text>}
       {data && !data.enabled && (
-        <Text className={styles.muted}>
+        <Text id="updates-disabled" className={styles.muted}>
           This build does not update itself. Installed releases check GitHub Releases every few
           hours.
         </Text>
@@ -62,13 +63,18 @@ export function UpdateSettings() {
         </MessageBar>
       )}
       <div className={styles.actions}>
-        <Button disabledFocusable={!data?.enabled || busy} onClick={() => check.mutate()}>
+        <Button
+          disabledFocusable={!data?.enabled || busy}
+          aria-describedby={data && !data.enabled ? "updates-disabled" : undefined}
+          onClick={() => check.mutate()}
+        >
           Check for updates
         </Button>
+        {busy && <Spinner size="tiny" />}
         {data && (
           <Text className={styles.muted} role="status">
             {describeState(data.state) ||
-              (check.isSuccess && status === "idle" ? "You are up to date." : "")}
+              (!busy && check.data?.status === "idle" ? "You are up to date." : "")}
           </Text>
         )}
       </div>

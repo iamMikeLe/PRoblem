@@ -8,6 +8,7 @@ type Payload = { version: string } | Error | undefined;
 function fakeUpdater(check: () => Promise<unknown>) {
   const listeners = new Map<string, (payload?: Payload) => void>();
   const updater: Updater = {
+    autoInstallOnAppQuit: true,
     on: (event, listener) => void listeners.set(event, listener),
     checkForUpdates: vi.fn(check),
     quitAndInstall: vi.fn(),
@@ -15,7 +16,9 @@ function fakeUpdater(check: () => Promise<unknown>) {
   return { updater, fire: (event: string, payload?: Payload) => listeners.get(event)?.(payload) };
 }
 
-function setup(options: { enabled?: boolean; check?: () => Promise<unknown> } = {}) {
+function setup(
+  options: { enabled?: boolean; busy?: boolean; check?: () => Promise<unknown> } = {},
+) {
   const fake = fakeUpdater(options.check ?? (async () => null));
   const events: AppEvent[] = [];
   const service = createUpdateService({
@@ -24,6 +27,7 @@ function setup(options: { enabled?: boolean; check?: () => Promise<unknown> } = 
     log: silentLogger,
     version: "0.1.0",
     enabled: options.enabled ?? true,
+    busy: () => options.busy ?? false,
   });
   const states = () => events.map((e) => (e.type === "app.update" ? e.state.status : e.type));
   return { ...fake, service, states };
@@ -70,5 +74,26 @@ describe("update service", () => {
     expect(await service.check()).toEqual({ status: "idle" });
     expect(updater.checkForUpdates).not.toHaveBeenCalled();
     expect(service.info().enabled).toBe(false);
+  });
+
+  it("installs only on request, never when the app quits", () => {
+    const { updater } = setup();
+    expect(updater.autoInstallOnAppQuit).toBe(false);
+  });
+
+  it("does not restart while a review is running", () => {
+    const { service, fire, updater } = setup({ busy: true });
+    fire("update-downloaded", { version: "0.2.0" });
+    expect(() => service.install()).toThrow(/review is still running/);
+    expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("skips a check right after another and while a download is running", async () => {
+    const { service, fire, updater } = setup();
+    await service.check();
+    await service.check();
+    expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
+    fire("update-available", { version: "0.2.0" });
+    expect((await service.check()).status).toBe("available");
   });
 });
