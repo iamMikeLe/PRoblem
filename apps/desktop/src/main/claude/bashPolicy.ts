@@ -1,4 +1,4 @@
-import { GIT } from "./gitSpecs.ts";
+import { gitSpec } from "./gitSpecs.ts";
 
 export type ToolDecision =
   | { allow: true; updatedInput?: Record<string, unknown> }
@@ -30,7 +30,7 @@ export function decideBashCommand(command: string): ToolDecision {
     );
   }
   const [program, subcommand, ...args] = trimmed.split(/\s+/);
-  const spec = subcommand === undefined ? undefined : GIT[subcommand];
+  const spec = subcommand === undefined ? undefined : gitSpec(subcommand);
   if (program !== "git" || subcommand === undefined || spec === undefined) {
     return deny(`Command refused. ${READ_ONLY_HINT}`);
   }

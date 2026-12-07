@@ -9,6 +9,8 @@ import { REVIEW_SANDBOX, reviewEnv } from "./reviewOptions.ts";
 import type { SessionContext } from "./sessionContext.ts";
 import type { Turn } from "./sessionTypes.ts";
 
+const GATE_FAILED = "The permission check failed, so this call was refused.";
+
 /** The SDK options of one turn: the tools, the permission gate, the sandbox and the prompt. */
 export function optionsFor(
   ctx: SessionContext,
@@ -18,7 +20,23 @@ export function optionsFor(
   executable: string,
 ): Options {
   const { deps } = ctx;
-  const gate: HookCallback = async (input) => {
+  // Anything that throws inside the gate becomes a refusal: an exception must never leave the
+  // SDK to decide what happens next (it could fall back to the user's own allow rules).
+  const gate: HookCallback = async (input, toolUseId, options) => {
+    try {
+      return await gateDecision(input, toolUseId, options);
+    } catch (error) {
+      deps.log.error("permission hook failed, call denied", { review: review.id, error });
+      return {
+        hookSpecificOutput: {
+          hookEventName: "PreToolUse",
+          permissionDecision: "deny",
+          permissionDecisionReason: GATE_FAILED,
+        },
+      };
+    }
+  };
+  const gateDecision: HookCallback = async (input) => {
     if (input.hook_event_name !== "PreToolUse") return {};
     turn.gated.add(input.tool_use_id);
     const decision = permissions.decide(review, input.tool_name, input.tool_input);
@@ -45,12 +63,17 @@ export function optionsFor(
   // Every permission prompt lands here. The gate decides again (fix mode or grants may have
   // changed), so nothing reaches the user that the gate would refuse.
   const canUseTool: CanUseTool = async (toolName, input, { signal, toolUseID }) => {
-    const decision = permissions.decide(review, toolName, input);
-    if (decision.kind === "allow") {
-      return { behavior: "allow", updatedInput: decision.updatedInput ?? input };
+    try {
+      const decision = permissions.decide(review, toolName, input);
+      if (decision.kind === "allow") {
+        return { behavior: "allow", updatedInput: decision.updatedInput ?? input };
+      }
+      if (decision.kind === "deny") return { behavior: "deny", message: decision.reason };
+      return await permissions.askUser(review, toolName, input, decision, toolUseID, signal);
+    } catch (error) {
+      deps.log.error("permission prompt failed, call denied", { review: review.id, error });
+      return { behavior: "deny", message: GATE_FAILED };
     }
-    if (decision.kind === "deny") return { behavior: "deny", message: decision.reason };
-    return permissions.askUser(review, toolName, input, decision, toolUseID, signal);
   };
   return {
     cwd: review.workdir,
