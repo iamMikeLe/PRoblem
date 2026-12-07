@@ -1,4 +1,11 @@
-import { Body1Strong, Caption1, mergeClasses, Subtitle2 } from "@fluentui/react-components";
+import {
+  Body1Strong,
+  Caption1,
+  makeStyles,
+  mergeClasses,
+  Subtitle2,
+  tokens,
+} from "@fluentui/react-components";
 import {
   CheckmarkCircleFilled,
   CheckmarkCircleRegular,
@@ -18,7 +25,50 @@ import {
 import { type ReactNode, useId } from "react";
 import { Markdown } from "../conversation/Markdown.tsx";
 import { type CheckDisplay, checkStatus, isActive } from "./model.ts";
-import { useSecurityStyles } from "./styles.ts";
+
+const useStyles = makeStyles({
+  card: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalL}`,
+    backgroundColor: tokens.colorNeutralBackground2,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusLarge,
+    minWidth: 0,
+  },
+  check: {
+    display: "grid",
+    gridTemplateColumns: "auto 1fr auto",
+    columnGap: tokens.spacingHorizontalM,
+    rowGap: tokens.spacingVerticalXXS,
+    alignItems: "start",
+    padding: `${tokens.spacingVerticalS} 0`,
+    borderBottom: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  checkBody: { display: "flex", flexDirection: "column", minWidth: 0 },
+  checkIcon: { fontSize: tokens.fontSizeBase400, display: "flex", paddingTop: "2px" },
+  checks: {
+    listStyleType: "none",
+    margin: 0,
+    padding: 0,
+    display: "flex",
+    flexDirection: "column",
+    borderTop: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+  },
+  fail: { color: tokens.colorStatusDangerForeground1 },
+  muted: { color: tokens.colorNeutralForeground3 },
+  outcome: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
+  outcomeIcon: { fontSize: tokens.fontSizeBase600, display: "flex" },
+  outcomeText: { display: "flex", flexDirection: "column", minWidth: 0 },
+  pass: { color: tokens.colorStatusSuccessForeground1 },
+  sectionHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    margin: 0,
+  },
+});
 
 const STATUS: Record<
   CheckDisplay,
@@ -39,7 +89,7 @@ export function ScanSummary({
   scan: SecurityScan | null | undefined;
   findings: readonly Finding[];
 }) {
-  const styles = useSecurityStyles();
+  const styles = useStyles();
   const headingId = useId();
   const active = findings.filter(isActive).length;
   const statuses = new Map(

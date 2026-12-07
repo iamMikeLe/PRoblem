@@ -5,9 +5,11 @@ import {
   Caption1,
   MessageBar,
   MessageBarBody,
+  makeStyles,
   mergeClasses,
   Subtitle2,
   Tooltip,
+  tokens,
 } from "@fluentui/react-components";
 import {
   ArrowUndoRegular,
@@ -25,7 +27,58 @@ import { Markdown } from "../conversation/Markdown.tsx";
 import { location } from "../findings/model.ts";
 import { Part, SeverityBadge } from "../findings/Parts.tsx";
 import { isActive } from "./model.ts";
-import { useSecurityStyles } from "./styles.ts";
+
+const useStyles = makeStyles({
+  actions: { display: "flex", gap: tokens.spacingHorizontalS, flexWrap: "wrap" },
+  card: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalM,
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalL}`,
+    backgroundColor: tokens.colorNeutralBackground2,
+    border: `${tokens.strokeWidthThin} solid ${tokens.colorNeutralStroke2}`,
+    borderRadius: tokens.borderRadiusLarge,
+    minWidth: 0,
+  },
+  chip: {
+    fontFamily: tokens.fontFamilyMonospace,
+    fontSize: tokens.fontSizeBase200,
+    fontWeight: tokens.fontWeightRegular,
+    minWidth: 0,
+    maxWidth: "100%",
+    paddingInline: tokens.spacingHorizontalS,
+    backgroundColor: tokens.colorNeutralBackground3,
+    borderRadius: tokens.borderRadiusMedium,
+  },
+  chipText: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  // Dismissed or withdrawn: a dashed border, no blending (keeps contrast in every theme).
+  closed: { border: `${tokens.strokeWidthThin} dashed ${tokens.colorNeutralStroke1}` },
+  findingHeader: {
+    display: "flex",
+    alignItems: "flex-start",
+    flexWrap: "wrap",
+    columnGap: tokens.spacingHorizontalL,
+    rowGap: tokens.spacingVerticalS,
+  },
+  findingSummary: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalS,
+    flexGrow: 1,
+    flexBasis: "320px",
+    minWidth: 0,
+  },
+  heading: { margin: 0, display: "flex", alignItems: "baseline", gap: tokens.spacingHorizontalS },
+  headline: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, minWidth: 0 },
+  meta: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexWrap: "wrap" },
+  muted: { color: tokens.colorNeutralForeground3 },
+  number: {
+    fontFamily: tokens.fontFamilyMonospace,
+    color: tokens.colorNeutralForeground3,
+    fontWeight: tokens.fontWeightRegular,
+  },
+  parts: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+});
 
 function verdictLabel(finding: Finding): string | null {
   if (finding.withdrawnReason !== null) return "Withdrawn";
@@ -45,7 +98,7 @@ interface CardProps {
 
 /** One security finding: what, where, why it is risky and the fix. */
 export function SecurityFindingCard({ finding, focused, onOpen, onDecide, onAsk }: CardProps) {
-  const styles = useSecurityStyles();
+  const styles = useStyles();
   const where = location(finding);
   const verdict = verdictLabel(finding);
   const category = finding.securityCategory;

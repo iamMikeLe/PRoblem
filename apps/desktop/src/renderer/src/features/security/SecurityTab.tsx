@@ -1,4 +1,12 @@
-import { Button, MessageBar, MessageBarBody, Subtitle2, Text } from "@fluentui/react-components";
+import {
+  Button,
+  MessageBar,
+  MessageBarBody,
+  makeStyles,
+  Subtitle2,
+  Text,
+  tokens,
+} from "@fluentui/react-components";
 import type { Finding } from "@problem/shared";
 import { useId, useState } from "react";
 import { LoadingRows } from "../../app/LoadingRows.tsx";
@@ -8,7 +16,26 @@ import { isActive } from "./model.ts";
 import { useSecurityScan } from "./queries.ts";
 import { ScanSummary } from "./ScanSummary.tsx";
 import { SecurityFindingCard } from "./SecurityFindingCard.tsx";
-import { useSecurityStyles } from "./styles.ts";
+
+const useStyles = makeStyles({
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: tokens.spacingVerticalXXL,
+    maxWidth: "960px",
+    padding: `${tokens.spacingVerticalL} ${tokens.spacingHorizontalXL} ${tokens.spacingVerticalXXL}`,
+  },
+  findings: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalL },
+  muted: { color: tokens.colorNeutralForeground3 },
+  outcome: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalM },
+  root: { overflowY: "auto", minHeight: 0, minWidth: 0 },
+  sectionHeading: {
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+    margin: 0,
+  },
+});
 
 interface Props {
   reviewId: string;
@@ -20,7 +47,7 @@ interface Props {
 
 /** The security scan of a review: what was checked, and the security findings. */
 export function SecurityTab({ reviewId, onAsk, initialFinding }: Props) {
-  const styles = useSecurityStyles();
+  const styles = useStyles();
   const findings = useFindings(reviewId);
   const scan = useSecurityScan(reviewId);
   const setVerdict = useSetVerdict();

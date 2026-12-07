@@ -27,15 +27,8 @@ import {
 } from "./model.ts";
 import { useFindings, useOpenInEditor, useSetVerdict } from "./queries.ts";
 
-// Other modules import these from here; they live in model.ts and Parts.tsx.
-export {
-  DETAIL_LIMITS,
-  type FindingFilter,
-  matchesFilter,
-  SEVERITY_ORDER,
-  stepsRequest,
-} from "./model.ts";
-export { Part, SeverityBadge } from "./Parts.tsx";
+// GlobalSearch and the search options import SeverityBadge from here; it lives in Parts.tsx.
+export { SeverityBadge } from "./Parts.tsx";
 
 const useStyles = makeStyles({
   root: {
