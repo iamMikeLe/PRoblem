@@ -69,6 +69,7 @@ export function HiddenFiles({
   );
 }
 
+/** The project's change filters (hide tests, hide generated files, glob patterns), saved on change. */
 export function FilterControls({ project, filters }: { project: Project; filters: ChangeFilters }) {
   const styles = useStyles();
   const update = useUpdateProject();
