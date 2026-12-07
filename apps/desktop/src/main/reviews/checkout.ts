@@ -45,6 +45,7 @@ export async function checkOutInPlace(
   return restore;
 }
 
+/** Undoes a failed start. Call only inside the project's CheckoutQueue. */
 export async function undoCheckout(
   log: Logger,
   root: string,
