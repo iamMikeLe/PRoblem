@@ -16,7 +16,8 @@ import { LoadingRows } from "../LoadingRows.tsx";
 import { ConversationTab } from "./ConversationTab.tsx";
 import { NoReview } from "./NoReview.tsx";
 import { ReviewDetails } from "./ReviewDetails.tsx";
-import { type ReviewTab, ReviewTabList, TABS } from "./ReviewTabs.tsx";
+import { ReviewTabList } from "./ReviewTabs.tsx";
+import { type ReviewTab, TABS } from "./tabs.ts";
 
 // The diff viewer and the PR discussion load when their tab is first opened.
 const ChangesTab = lazy(() =>

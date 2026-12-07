@@ -1,17 +1,6 @@
 import { Badge, makeStyles, Tab, TabList, tokens } from "@fluentui/react-components";
 import { useFindings } from "../../features/findings/queries.ts";
-
-export type ReviewTab = "conversation" | "findings" | "security" | "changes" | "comments";
-/** In shortcut order (1, 2, ...); Security came last, so the older shortcuts keep their keys. */
-export const TABS: readonly ReviewTab[] = [
-  "conversation",
-  "findings",
-  "changes",
-  "comments",
-  "security",
-];
-const isReviewTab = (value: unknown): value is ReviewTab =>
-  typeof value === "string" && (TABS as readonly string[]).includes(value);
+import { isReviewTab, type ReviewTab } from "./tabs.ts";
 
 const useStyles = makeStyles({
   tabs: { flexGrow: 1, flexShrink: 0 },

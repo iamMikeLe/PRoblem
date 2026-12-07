@@ -11,7 +11,8 @@ import {
 import { searchTerms } from "@problem/shared";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useSearch } from "./queries.ts";
-import { type Option, type SearchTarget, useOptions } from "./SearchOptions.tsx";
+import { useOptions } from "./SearchOptions.tsx";
+import type { Option, SearchTarget } from "./types.ts";
 
 export type { SearchTarget };
 
