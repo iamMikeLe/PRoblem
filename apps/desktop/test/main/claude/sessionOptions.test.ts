@@ -121,7 +121,73 @@ describe("session service options", () => {
         PATH: "/usr/bin",
         GIT_LFS_SKIP_SMUDGE: "1",
         GIT_TERMINAL_PROMPT: "0",
+        CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
       },
     );
+  });
+
+  it("passes Claude only the variables it needs, not inherited secrets", () => {
+    const env = reviewEnv({
+      PATH: "/usr/bin",
+      HOME: "/home/me",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      HTTPS_PROXY: "http://proxy:8080",
+      https_proxy: "http://proxy:8080",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      CLAUDE_CONFIG_DIR: "/cfg",
+      GH_TOKEN: "ghp_x",
+      GITHUB_TOKEN: "ghp_y",
+      AWS_SECRET_ACCESS_KEY: "aws",
+      NPM_TOKEN: "npm",
+      GIT_DIR: "/elsewhere",
+    });
+    expect(env).toMatchObject({
+      PATH: "/usr/bin",
+      HOME: "/home/me",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      HTTPS_PROXY: "http://proxy:8080",
+      https_proxy: "http://proxy:8080",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      CLAUDE_CONFIG_DIR: "/cfg",
+      GIT_LFS_SKIP_SMUDGE: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    });
+    for (const key of [
+      "GH_TOKEN",
+      "GITHUB_TOKEN",
+      "AWS_SECRET_ACCESS_KEY",
+      "NPM_TOKEN",
+      "GIT_DIR",
+    ]) {
+      expect(env).not.toHaveProperty(key);
+    }
+  });
+
+  it("always turns on Claude Code's scrubbing of credentials from child processes", () => {
+    expect(reviewEnv({}).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
+    expect(
+      reviewEnv({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0" }).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB,
+    ).toBe("1");
+  });
+
+  it("drops Claude Code variables that change how it runs, and keeps SSL_CERT_FILE", () => {
+    const env = reviewEnv({
+      CLAUDE_CODE_ENTRYPOINT: "cli",
+      CLAUDE_CODE_SHELL_PREFIX: "x",
+      CLAUDE_CODE_SANDBOXED: "1",
+      CLAUDE_CODE_SSE_PORT: "1234",
+      SSL_CERT_FILE: "/ca.pem",
+    });
+    for (const key of [
+      "CLAUDE_CODE_ENTRYPOINT",
+      "CLAUDE_CODE_SHELL_PREFIX",
+      "CLAUDE_CODE_SANDBOXED",
+      "CLAUDE_CODE_SSE_PORT",
+    ]) {
+      expect(env).not.toHaveProperty(key);
+    }
+    expect(env.SSL_CERT_FILE).toBe("/ca.pem");
   });
 });
