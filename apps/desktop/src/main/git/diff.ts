@@ -79,10 +79,12 @@ export async function changedFiles(dir: string, from: string, to: string): Promi
     runGit(dir, ["diff", ...SAFE_DIFF, "--name-status", "-z", ...range], {
       timeoutMs: DIFF_TIMEOUT_MS,
       maxBuffer: LIST_MAX_BYTES,
+      noHooks: true,
     }),
     runGit(dir, ["diff", ...SAFE_DIFF, "--numstat", "-z", ...range], {
       timeoutMs: DIFF_TIMEOUT_MS,
       maxBuffer: LIST_MAX_BYTES,
+      noHooks: true,
     }),
   ]);
   const counts = parseNumstat(numbers);
@@ -171,7 +173,7 @@ export async function fileDiff(
         "--",
         ...paths,
       ],
-      { timeoutMs: DIFF_TIMEOUT_MS, maxBuffer: MAX_DIFF_BYTES },
+      { timeoutMs: DIFF_TIMEOUT_MS, maxBuffer: MAX_DIFF_BYTES, noHooks: true },
     );
   } catch (error) {
     if (error instanceof GitCommandError && error.tooMuchOutput) {

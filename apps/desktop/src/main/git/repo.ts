@@ -84,7 +84,8 @@ const UNATTENDED_ENV = { GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS_REQUIRE: "never" 
 
 /**
  * Settings for commands that touch code under review: no hooks (`core.hooksPath` pointing
- * nowhere), no recursion into submodules the PR may declare, and no file system monitor program.
+ * nowhere), no recursion into submodules the PR may declare, and no file system monitor or pager program.
+ * (External diff and text converters are off through `--no-ext-diff --no-textconv` on the diff calls.)
  */
 const NO_HOOKS = [
   "-c",
@@ -93,6 +94,8 @@ const NO_HOOKS = [
   "submodule.recurse=false",
   "-c",
   "core.fsmonitor=false",
+  // A pager named in the repository's config is a program too.
+  "--no-pager",
 ] as const;
 
 /**
