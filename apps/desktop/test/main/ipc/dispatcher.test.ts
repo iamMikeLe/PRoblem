@@ -46,6 +46,9 @@ function handlers(overrides: Partial<IpcHandlers> = {}): IpcHandlers {
     "reviews:setFixMode": () => {
       throw new Error("not used");
     },
+    "updates:get": () => ({ version: "0.1.0", enabled: false, state: { status: "idle" } }),
+    "updates:check": () => ({ status: "idle" }),
+    "updates:install": () => null,
     "approvals:list": () => [],
     "approvals:decide": () => null,
     "claude:catalog": () => ({ models: [], commands: [] }),

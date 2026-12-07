@@ -20,6 +20,7 @@ import type {
   SecurityScan,
   StoredEntry,
   UpdateCheck,
+  UpdateInfo,
 } from "@problem/shared";
 
 export interface StubCall {
@@ -69,6 +70,10 @@ export interface StubState {
   /** The Activity feed, newest first. */
   activity: ActivityItem[];
   settings: AppSettings;
+  /** The running version and self-update state (`updates:*`). */
+  updateInfo: UpdateInfo;
+  /** When set, `updates:install` fails with this error. */
+  installError?: StubError | undefined;
   editorError?: StubError | undefined;
   /** What the native folder picker "chooses"; `null` = the user cancels. */
   pickedFolder: string | null;

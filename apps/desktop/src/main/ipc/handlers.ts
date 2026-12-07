@@ -9,6 +9,7 @@ import type { GitHubService } from "../github/service.ts";
 import type { ProjectService } from "../projects/service.ts";
 import type { ReviewService } from "../reviews/service.ts";
 import type { SearchService } from "../search/service.ts";
+import type { UpdateService } from "../updates/service.ts";
 import type { IpcHandlers } from "./dispatcher.ts";
 
 export interface HandlerDeps {
@@ -20,6 +21,7 @@ export interface HandlerDeps {
   github: GitHubService;
   search: SearchService;
   activity: ActivityService;
+  updates: UpdateService;
   log: Logger;
   /** Opens a URL in the user's browser (already checked to be a github.com link). */
   openExternal: (url: string) => Promise<void>;
@@ -54,6 +56,7 @@ export function createHandlers({
   github,
   search,
   activity,
+  updates,
   log,
   openExternal,
   settings,
@@ -133,6 +136,12 @@ export function createHandlers({
     "activity:list": () => activity.list(),
     "activity:markRead": (input) => {
       activity.markRead(input);
+      return null;
+    },
+    "updates:get": () => updates.info(),
+    "updates:check": () => updates.check(),
+    "updates:install": () => {
+      updates.install();
       return null;
     },
   };

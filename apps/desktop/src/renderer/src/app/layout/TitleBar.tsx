@@ -9,12 +9,13 @@ import {
 } from "@fluentui/react-components";
 import { KeyboardRegular } from "@fluentui/react-icons";
 import { GlobalSearch, type SearchTarget } from "../../features/search/GlobalSearch.tsx";
+import { UpdatePrompt } from "../../features/updates/UpdatePrompt.tsx";
 
 const useStyles = makeStyles({
   root: {
     gridArea: "title",
     display: "grid",
-    gridTemplateColumns: "1fr minmax(240px, 560px) 1fr",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(160px, 560px) minmax(max-content, 1fr)",
     alignItems: "center",
     gap: tokens.spacingHorizontalM,
     paddingInline: tokens.spacingHorizontalL,
@@ -61,6 +62,7 @@ export function TitleBar({
         <GlobalSearch onOpen={onOpen} />
       </div>
       <div className={styles.end}>
+        <UpdatePrompt />
         <Tooltip content="Keyboard shortcuts (?)" relationship="label">
           <Button
             className={styles.interactive}

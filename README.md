@@ -100,12 +100,14 @@ xcrun notarytool store-credentials problem-notary --apple-id <your Apple ID> --t
 Then bump `version` in `apps/desktop/package.json` and build:
 
 ```sh
-CSC_NAME="<Name> (<TEAMID>)" APPLE_KEYCHAIN_PROFILE=problem-notary \
+GH_TOKEN=<token> CSC_NAME="<Name> (<TEAMID>)" APPLE_KEYCHAIN_PROFILE=problem-notary \
   pnpm --filter @problem/desktop release:mac
 ```
 
-The identity is always named, never picked from the keychain. The `.dmg` lands in
-`apps/desktop/dist`; attach it to a GitHub release tagged `v<version>`.
+The identity is always named, never picked from the keychain. The `.dmg`, the `.zip` and
+`latest-mac.yml` are built into `apps/desktop/dist` and uploaded to a draft GitHub release for
+`v<version>`; publish the draft once you have checked the files. Installed copies look for newer
+releases at start and every four hours, and offer a restart when one is downloaded (ADR 0020).
 
 Data lives in `~/.problem` (SQLite database, worktrees); set `PROBLEM_HOME` to use another folder.
 

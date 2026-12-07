@@ -8,6 +8,7 @@ import { findingsContract } from "./ipc/findings.ts";
 import { githubContract } from "./ipc/github.ts";
 import { projectsContract } from "./ipc/projects.ts";
 import { reviewsContract } from "./ipc/reviews.ts";
+import { updatesContract } from "./ipc/updates.ts";
 
 /**
  * The contract between the renderer and the Electron main process (ADR 0008).
@@ -57,6 +58,7 @@ export const ipcContract = {
   ...githubContract,
   ...findingsContract,
   ...appContract,
+  ...updatesContract,
 } as const satisfies Record<IpcChannel, { input: z.ZodType; output: z.ZodType }>;
 // Fails to compile if the contract has a channel that `IPC_CHANNELS` (the preload allowlist) lacks.
 type ContractChannel = keyof typeof ipcContract;

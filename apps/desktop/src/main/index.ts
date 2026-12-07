@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { query } from "@anthropic-ai/claude-agent-sdk";
 import { editorTemplate } from "@problem/shared";
 import { app, BrowserWindow, dialog, ipcMain, Notification, shell } from "electron";
+import { autoUpdater } from "electron-updater";
 import { createActivityService } from "./activity/service.ts";
 import { createChangesService } from "./changes/service.ts";
 import { findExecutable } from "./claude/executable.ts";
@@ -26,6 +27,7 @@ import { createProjectService } from "./projects/service.ts";
 import { createReviewService } from "./reviews/service.ts";
 import { createSearchService } from "./search/service.ts";
 import { getSettings, updateSettings } from "./settings/repository.ts";
+import { createUpdateService } from "./updates/service.ts";
 import { createMainWindow } from "./window.ts";
 
 const log: Logger = {
@@ -164,6 +166,25 @@ async function start(): Promise<void> {
       reviews.checkInBackground(id);
     },
   });
+  // Only an installed build looks for updates: never `pnpm dev`, never the end-to-end test.
+  const updates = createUpdateService({
+    updater: {
+      get autoInstallOnAppQuit() {
+        return autoUpdater.autoInstallOnAppQuit;
+      },
+      set autoInstallOnAppQuit(value: boolean) {
+        autoUpdater.autoInstallOnAppQuit = value;
+      },
+      on: (event, listener) => void autoUpdater.on(event, listener),
+      checkForUpdates: () => autoUpdater.checkForUpdates(),
+      quitAndInstall: () => autoUpdater.quitAndInstall(),
+    },
+    broadcast,
+    log,
+    version: app.getVersion(),
+    enabled: app.isPackaged && !e2e,
+    busy: () => reviews.list().some((review) => sessions.isBusy(review.id)),
+  });
   sessions.recover();
   registerIpc(
     ipcMain,
@@ -177,6 +198,7 @@ async function start(): Promise<void> {
         github,
         search,
         activity,
+        updates,
         log,
         openExternal: (url) => shell.openExternal(url),
         settings,
@@ -189,6 +211,7 @@ async function start(): Promise<void> {
   );
 
   let window = createMainWindow(preload, source);
+  updates.start();
 
   app.on("second-instance", () => {
     if (window.isMinimized()) window.restore();
@@ -201,6 +224,7 @@ async function start(): Promise<void> {
     if (process.platform !== "darwin") app.quit();
   });
   app.on("will-quit", () => {
+    updates.stop();
     sessions.shutdown();
     db.close();
   });

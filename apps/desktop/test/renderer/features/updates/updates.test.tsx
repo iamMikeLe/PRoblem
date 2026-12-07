@@ -1,0 +1,47 @@
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { renderApp } from "../../renderApp.tsx";
+import { makeProject, removeBridge, stubBridge } from "../../stubBridge.ts";
+
+describe("Updates", () => {
+  afterEach(() => {
+    cleanup();
+    removeBridge();
+  });
+
+  it("shows a restart prompt when an update is downloaded, and restarts on a click", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    expect(screen.queryByRole("button", { name: /Update ready/ })).toBeNull();
+
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+
+    await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain("updates:install"));
+  });
+
+  it("shows the version in Settings and checks for updates on a click", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    expect(await screen.findByText(/Version 0\.1\.0/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check for updates" }));
+    await waitFor(() => expect(api.calls.map((c) => c.channel)).toContain("updates:check"));
+  });
+
+  it("announces the update and shows why a restart was refused", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    api.installError = { code: "review_busy", message: "A review is still running." };
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    expect(await screen.findByText(/Update ready: PRoblem 0\.2\.0/)).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready - restart/ }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("A review is still running.");
+  });
+});

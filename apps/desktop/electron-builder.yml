@@ -13,6 +13,9 @@ mac:
   target:
     - target: dmg
       arch: [universal]
+    # electron-updater installs from the zip, not the dmg; `latest-mac.yml` points to it.
+    - target: zip
+      arch: [universal]
   # Unsigned unless an identity is named: `pnpm release:mac` (see README, "Releasing") signs with
   # the identity in CSC_NAME, under the hardened runtime, and notarizes with APPLE_KEYCHAIN_PROFILE.
   # Never auto-discovered, so a machine with several certificates cannot sign with the wrong one.
@@ -20,6 +23,13 @@ mac:
   hardenedRuntime: true
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+# Where the app looks for updates and where `pnpm release:mac` uploads (ADR 0020). A draft: the
+# maintainer reviews the files and publishes it on GitHub.
+publish:
+  provider: github
+  owner: iamMikeLe
+  repo: PRoblem
+  releaseType: draft
 win:
   target: nsis
 linux:
