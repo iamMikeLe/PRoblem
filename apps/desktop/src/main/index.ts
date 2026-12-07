@@ -107,7 +107,7 @@ async function start(): Promise<void> {
     gh,
     log,
   });
-  const findings = createFindingsService({ db, broadcast });
+  const findings = createFindingsService({ db, broadcast, log });
   const changes = createChangesService({ review: (id) => reviews.get(id) });
   const github = createGitHubService({
     db,

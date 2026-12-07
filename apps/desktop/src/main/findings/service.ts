@@ -6,7 +6,7 @@ import type {
   SecurityScan,
   SetVerdictRequest,
 } from "@problem/shared";
-import { AppFailure } from "../errors.ts";
+import { AppFailure, type Logger, silentLogger } from "../errors.ts";
 import { getReviewRecord } from "../reviews/repository.ts";
 import { applyReport, type ReportOutcome } from "./report.ts";
 import { countFindings, listFindings, setVerdict } from "./repository.ts";
@@ -16,6 +16,7 @@ export interface FindingsServiceDeps {
   db: DatabaseSync;
   broadcast: (event: AppEvent) => void;
   now?: () => Date;
+  log?: Logger;
 }
 
 export interface FindingsService {
@@ -32,6 +33,7 @@ export function createFindingsService({
   db,
   broadcast,
   now,
+  log = silentLogger,
 }: FindingsServiceDeps): FindingsService {
   const clock = now ?? (() => new Date());
 
@@ -53,7 +55,7 @@ export function createFindingsService({
     counts: () => countFindings(db),
     securityScan(reviewId) {
       assertOpenReview(reviewId);
-      return getSecurityScan(db, reviewId);
+      return getSecurityScan(db, reviewId, log);
     },
     setVerdict({ id, number, verdict }) {
       assertOpenReview(id);
@@ -67,7 +69,7 @@ export function createFindingsService({
       if (!record || record.closedAt !== null) {
         return { ok: false, text: "Nothing was saved: this review has been closed." };
       }
-      const outcome = applyReport(db, reviewId, workdir, input, clock());
+      const outcome = applyReport(db, reviewId, workdir, input, clock(), log);
       if (outcome.ok) {
         publish(reviewId, outcome.findings);
         if (outcome.scan) broadcast({ type: "review.securityScan", scan: outcome.scan });

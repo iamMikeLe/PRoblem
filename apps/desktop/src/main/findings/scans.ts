@@ -6,6 +6,7 @@ import {
   SecurityScanSchema,
 } from "@problem/shared";
 import { z } from "zod";
+import type { Logger } from "../errors.ts";
 
 const ScanRowSchema = z.object({
   review_id: z.string(),
@@ -14,7 +15,12 @@ const ScanRowSchema = z.object({
   updated_at: z.string(),
 });
 
-export function getSecurityScan(db: DatabaseSync, reviewId: string): SecurityScan | null {
+/** The review's security scan, or null when none is stored or it no longer parses (scan again). */
+export function getSecurityScan(
+  db: DatabaseSync,
+  reviewId: string,
+  log: Logger,
+): SecurityScan | null {
   const raw = db
     .prepare(
       "SELECT review_id, summary, checks, updated_at FROM security_scans WHERE review_id = ?",
@@ -22,12 +28,21 @@ export function getSecurityScan(db: DatabaseSync, reviewId: string): SecuritySca
     .get(reviewId);
   if (raw === undefined) return null;
   const row = ScanRowSchema.parse(raw);
-  return SecurityScanSchema.parse({
+  let checks: unknown;
+  try {
+    checks = JSON.parse(row.checks);
+  } catch {
+    checks = null; // not JSON: fails the schema below like any other unreadable checks
+  }
+  const parsed = SecurityScanSchema.safeParse({
     reviewId: row.review_id,
     summary: row.summary,
-    checks: z.array(SecurityCheckSchema).parse(JSON.parse(row.checks)),
+    checks: z.array(SecurityCheckSchema).safeParse(checks).data,
     updatedAt: row.updated_at,
   });
+  if (parsed.success) return parsed.data;
+  log.error("ignored an unreadable security scan", { reviewId });
+  return null;
 }
 
 /** Replaces the review's security scan. */
