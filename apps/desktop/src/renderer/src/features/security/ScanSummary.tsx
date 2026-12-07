@@ -18,7 +18,7 @@ import {
 import { type ReactNode, useId } from "react";
 import { Markdown } from "../conversation/Markdown.tsx";
 import { type CheckDisplay, checkStatus, isActive } from "./model.ts";
-import { useStyles } from "./styles.ts";
+import { useSecurityStyles } from "./styles.ts";
 
 const STATUS: Record<
   CheckDisplay,
@@ -39,7 +39,7 @@ export function ScanSummary({
   scan: SecurityScan | null | undefined;
   findings: readonly Finding[];
 }) {
-  const styles = useStyles();
+  const styles = useSecurityStyles();
   const headingId = useId();
   const active = findings.filter(isActive).length;
   const statuses = new Map(

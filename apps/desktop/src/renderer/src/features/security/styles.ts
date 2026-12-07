@@ -1,6 +1,6 @@
 import { makeStyles, tokens } from "@fluentui/react-components";
 
-export const useStyles = makeStyles({
+export const useSecurityStyles = makeStyles({
   root: { overflowY: "auto", minHeight: 0, minWidth: 0 },
   column: {
     display: "flex",

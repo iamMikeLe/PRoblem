@@ -8,7 +8,7 @@ import { isActive } from "./model.ts";
 import { useSecurityScan } from "./queries.ts";
 import { ScanSummary } from "./ScanSummary.tsx";
 import { SecurityFindingCard } from "./SecurityFindingCard.tsx";
-import { useStyles } from "./styles.ts";
+import { useSecurityStyles } from "./styles.ts";
 
 interface Props {
   reviewId: string;
@@ -20,7 +20,7 @@ interface Props {
 
 /** The security scan of a review: what was checked, and the security findings. */
 export function SecurityTab({ reviewId, onAsk, initialFinding }: Props) {
-  const styles = useStyles();
+  const styles = useSecurityStyles();
   const findings = useFindings(reviewId);
   const scan = useSecurityScan(reviewId);
   const setVerdict = useSetVerdict();

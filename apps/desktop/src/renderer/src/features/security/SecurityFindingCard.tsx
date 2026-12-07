@@ -25,7 +25,7 @@ import { Markdown } from "../conversation/Markdown.tsx";
 import { location } from "../findings/model.ts";
 import { Part, SeverityBadge } from "../findings/Parts.tsx";
 import { isActive } from "./model.ts";
-import { useStyles } from "./styles.ts";
+import { useSecurityStyles } from "./styles.ts";
 
 function verdictLabel(finding: Finding): string | null {
   if (finding.withdrawnReason !== null) return "Withdrawn";
@@ -33,6 +33,7 @@ function verdictLabel(finding: Finding): string | null {
   if (finding.verdict === "dismissed") return "Dismissed";
   return null;
 }
+
 interface CardProps {
   finding: Finding;
   /** Scroll to this card once (the finding was chosen in search, Activity or Changes). */
@@ -44,7 +45,7 @@ interface CardProps {
 
 /** One security finding: what, where, why it is risky and the fix. */
 export function SecurityFindingCard({ finding, focused, onOpen, onDecide, onAsk }: CardProps) {
-  const styles = useStyles();
+  const styles = useSecurityStyles();
   const where = location(finding);
   const verdict = verdictLabel(finding);
   const category = finding.securityCategory;
