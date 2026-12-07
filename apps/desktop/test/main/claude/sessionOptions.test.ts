@@ -124,4 +124,37 @@ describe("session service options", () => {
       },
     );
   });
+
+  it("passes Claude only the variables it needs, not inherited secrets", () => {
+    const env = reviewEnv({
+      PATH: "/usr/bin",
+      HOME: "/home/me",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      HTTPS_PROXY: "http://proxy:8080",
+      https_proxy: "http://proxy:8080",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      CLAUDE_CONFIG_DIR: "/cfg",
+      GH_TOKEN: "ghp_x",
+      GITHUB_TOKEN: "ghp_y",
+      AWS_SECRET_ACCESS_KEY: "aws",
+      NPM_TOKEN: "npm",
+      GIT_DIR: "/elsewhere",
+    });
+    expect(env).toMatchObject({
+      PATH: "/usr/bin",
+      HOME: "/home/me",
+      LANG: "en_US.UTF-8",
+      LC_ALL: "C",
+      HTTPS_PROXY: "http://proxy:8080",
+      https_proxy: "http://proxy:8080",
+      ANTHROPIC_API_KEY: "sk-ant-x",
+      CLAUDE_CONFIG_DIR: "/cfg",
+      GIT_LFS_SKIP_SMUDGE: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    });
+    for (const key of ["GH_TOKEN", "GITHUB_TOKEN", "AWS_SECRET_ACCESS_KEY", "NPM_TOKEN", "GIT_DIR"]) {
+      expect(env).not.toHaveProperty(key);
+    }
+  });
 });
