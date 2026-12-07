@@ -121,6 +121,7 @@ describe("session service options", () => {
         PATH: "/usr/bin",
         GIT_LFS_SKIP_SMUDGE: "1",
         GIT_TERMINAL_PROMPT: "0",
+        CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
       },
     );
   });
@@ -166,9 +167,9 @@ describe("session service options", () => {
 
   it("always turns on Claude Code's scrubbing of credentials from child processes", () => {
     expect(reviewEnv({}).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe("1");
-    expect(reviewEnv({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0" }).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB).toBe(
-      "1",
-    );
+    expect(
+      reviewEnv({ CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "0" }).CLAUDE_CODE_SUBPROCESS_ENV_SCRUB,
+    ).toBe("1");
   });
 
   it("drops Claude Code variables that change how it runs, and keeps SSL_CERT_FILE", () => {
