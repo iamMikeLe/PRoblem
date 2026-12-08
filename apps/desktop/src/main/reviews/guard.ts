@@ -12,10 +12,15 @@ import {
  */
 const worktreeConfigs = new Map<string, string>();
 
-/** Notes the project folder's `config.worktree`; call when a review starts, after the check. */
-export function rememberProjectFolder(root: string): void {
+/**
+ * Notes the project folder's `config.worktree` when an in-place review starts. An existing note
+ * stays. Returns whether this call made one, so a failed start can take it back.
+ */
+export function rememberProjectFolder(root: string): boolean {
   const fingerprint = worktreeConfigFingerprint(root);
-  if (fingerprint !== undefined) worktreeConfigs.set(root, fingerprint);
+  if (fingerprint === undefined || worktreeConfigs.has(root)) return false;
+  worktreeConfigs.set(root, fingerprint);
+  return true;
 }
 
 /** Drops the note when the in-place review is closed. */

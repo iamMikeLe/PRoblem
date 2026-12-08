@@ -85,6 +85,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     const start = async (): Promise<Review> => {
       let workdir = root;
       let restore: string | null = null;
+      let noted = false;
       // The fetches above took time: check the folder again before anything is checked out.
       assertProjectFolder(root);
       if (input.isolated) {
@@ -102,8 +103,13 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
       } else {
         assertSandboxablePath(workdir);
         // Claude may now write in the project folder: note what `config.worktree` is today.
-        rememberProjectFolder(root);
-        restore = await checkOutInPlace(db, project.id, root, head.headSha);
+        noted = rememberProjectFolder(root);
+        try {
+          restore = await checkOutInPlace(db, project.id, root, head.headSha);
+        } catch (error) {
+          if (noted) forgetProjectFolder(root);
+          throw error;
+        }
       }
 
       const review: Review = {
@@ -129,6 +135,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
       try {
         insertReview(db, review, restore);
       } catch (error) {
+        if (noted) forgetProjectFolder(root);
         await undoCheckout(log, root, input.isolated, workdir, restore);
         if (isUniqueViolation(error)) {
           throw new AppFailure("checkout_busy", "Another review already uses the project folder", {

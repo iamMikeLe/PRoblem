@@ -188,6 +188,18 @@ describe("a review folder whose .git was rewritten", () => {
     });
   });
 
+  it("leaves no config.worktree record behind when an in-place start fails", async () => {
+    // A start that fails on uncommitted changes in the project folder...
+    writeFileSync(join(h.fx.repo, "a.txt"), "edited\n");
+    await expect(h.reviews.create(h.request({ isolated: false }))).rejects.toBeInstanceOf(Error);
+    git(h.fx.repo, "checkout", "--quiet", "--", "a.txt");
+    // ...must not make the user's later sparse-checkout look like a redirect.
+    writeFileSync(join(h.fx.repo, ".git", "config.worktree"), "[core]\n\tsparseCheckout = true\n");
+    await expect(h.reviews.create(h.request({ isolated: false }))).resolves.toMatchObject({
+      isolated: false,
+    });
+  });
+
   it("refuses a project whose .git is a symbolic link, with a clear message", async () => {
     const review = await h.reviews.create(h.request({ isolated: false }));
     const real = join(h.dir, "real-git");
