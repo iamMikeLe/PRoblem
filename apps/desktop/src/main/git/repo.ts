@@ -94,7 +94,7 @@ const NO_HOOKS = [
   "submodule.recurse=false",
   "-c",
   "core.fsmonitor=false",
-  // A pager named in the repository's config is a program too.
+  // Defence in depth: git never pages into a pipe, but a pager named in config is a program.
   "--no-pager",
 ] as const;
 

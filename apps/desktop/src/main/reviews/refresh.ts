@@ -1,5 +1,6 @@
 import type { Review } from "@problem/shared";
 import { AppFailure } from "../errors.ts";
+import { assertPlainProjectFolder, assertWorktreePointer } from "../git/pointer.ts";
 import { mergeBase, resolveBaseCommit } from "../git/refs.ts";
 import { checkout, hasLocalChanges, ignoredFilesOverwrittenBy } from "../git/worktree.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
@@ -18,6 +19,9 @@ export async function refreshReview(
   return serialized(first.projectId, async () => {
     const { review } = openRecord(db, id);
     const root = projectOrFail(db, review.projectId).path;
+    // A review can have rewritten `.git` in its folder; git must not read that (issue #47).
+    assertPlainProjectFolder(root);
+    if (review.isolated) await assertWorktreePointer(root, review.workdir);
     const latest = await resolveLatest(gh, review, root);
     if (latest.headSha === review.headSha) return review;
     // Uncommitted edits (fix mode, or the user's own in an in-place review) would be lost or

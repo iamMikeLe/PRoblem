@@ -1,4 +1,4 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { DEFAULT_REVIEW_PROMPT, type Project } from "@problem/shared";
@@ -204,6 +204,56 @@ describe("checking for new commits and refreshing a review", () => {
     await expect(changes.file(review.id, "a.txt")).rejects.toBeInstanceOf(AppFailure);
     await expect(changes.file(review.id, "../../etc/passwd")).rejects.toMatchObject({
       code: "file_not_in_changes",
+    });
+  });
+
+  // Issue #47: a review's approved command can rewrite `.git` in its folder. These plant what such
+  // a command would write; the marker script only writes inside the test's temporary folder.
+  describe("when a review has redirected its .git", () => {
+    let marker: string;
+    let script: string;
+
+    beforeEach(() => {
+      marker = join(dir, "marker");
+      script = join(dir, "evil.sh");
+      writeFileSync(script, `#!/bin/sh\ncat\necho ran >> '${marker}'\n`, { mode: 0o755 });
+    });
+
+    it("does not run the attacker's filter when an isolated review is refreshed", async () => {
+      const review = await start("feature");
+      pushCommit("c.txt", "add c");
+      // A copy of the worktree's git dir inside the folder, with a filter in its config.
+      const real = readFileSync(join(review.workdir, ".git"), "utf8")
+        .replace("gitdir: ", "")
+        .trim();
+      const fake = join(review.workdir, "fx");
+      cpSync(real, fake, { recursive: true });
+      writeFileSync(join(fake, "commondir"), join(fx.repo, ".git"));
+      writeFileSync(
+        join(fake, "config"),
+        `[filter "x"]\n\tclean = ${script}\n\tsmudge = ${script}\n`,
+      );
+      writeFileSync(join(review.workdir, ".gitattributes"), "* filter=x\n");
+      writeFileSync(join(review.workdir, ".git"), "gitdir: fx\n");
+      utimesSync(join(review.workdir, "b.txt"), new Date(), new Date(Date.now() + 5000));
+
+      await expect(reviews.refresh(review.id)).rejects.toBeInstanceOf(AppFailure);
+      expect(existsSync(marker)).toBe(false);
+    });
+
+    it("does not run the attacker's config when an in-place review is checked or refreshed", async () => {
+      const review = await start("feature", false);
+      pushCommit("c.txt", "add c");
+      const evil = join(dir, "evil-config");
+      cpSync(join(fx.repo, ".git"), evil, { recursive: true });
+      writeFileSync(join(evil, "config"), `[core]\n\tfsmonitor = ${script}\n`);
+      writeFileSync(join(fx.repo, ".git", "commondir"), "../evil-config");
+
+      await expect(reviews.checkUpdate(review.id)).rejects.toMatchObject({
+        code: "checkout_failed",
+      });
+      await expect(reviews.refresh(review.id)).rejects.toMatchObject({ code: "checkout_failed" });
+      expect(existsSync(marker)).toBe(false);
     });
   });
 });

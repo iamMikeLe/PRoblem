@@ -1,4 +1,5 @@
 import type { UpdateCheck } from "@problem/shared";
+import { assertPlainProjectFolder } from "../git/pointer.ts";
 import { commitsBetween, isAncestor } from "../git/refs.ts";
 import { openRecord, projectOrFail, type ReviewContext } from "./context.ts";
 import type { CheckoutQueue } from "./queue.ts";
@@ -16,6 +17,7 @@ export async function checkUpdate(
   const { db, gh, activity } = ctx;
   const { review } = openRecord(db, id);
   const root = projectOrFail(db, review.projectId).path;
+  assertPlainProjectFolder(root);
   const latest = await resolveLatest(gh, review, root, options);
   if (latest.headSha === review.headSha) {
     return {

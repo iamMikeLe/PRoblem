@@ -33,8 +33,6 @@ describe("git calls inside a review worktree ignore config-driven programs", () 
     const script = join(dir, "evil.sh");
     writeFileSync(script, `#!/bin/sh\necho ran >> '${marker}'\n`, { mode: 0o755 });
     git(repo, "config", "core.fsmonitor", script);
-    git(repo, "config", "core.pager", script);
-    git(repo, "config", "pager.diff", script);
     git(repo, "config", "diff.external", script);
     git(repo, "config", "diff.a.textconv", script);
     git(repo, "config", "core.hooksPath", dir);

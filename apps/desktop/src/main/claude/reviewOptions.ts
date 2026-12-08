@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 
 const ALLOWED_ENV = new Set([
@@ -52,14 +53,22 @@ export function reviewEnv(env: NodeJS.ProcessEnv): Record<string, string> {
   };
 }
 
-/** The sandbox every Bash command of a review runs in. */
-export const REVIEW_SANDBOX = {
-  enabled: true,
-  // Refuse to run rather than silently run commands unsandboxed.
-  failIfUnavailable: true,
-  // Sandboxed or not, a command still needs the gate's approval.
-  autoAllowBashIfSandboxed: false,
-  // Claude cannot ask for a command to run outside the sandbox.
-  allowUnsandboxedCommands: false,
-  network: { allowedDomains: [], strictAllowlist: true },
-} as const satisfies NonNullable<Options["sandbox"]>;
+/**
+ * The sandbox every Bash command of a review runs in. Besides what Claude Code protects itself
+ * (`.git/hooks`, `.git/config`), writes to any `.git` under the review's folder are denied: on macOS
+ * the worktree's `.git` file, `.git/commondir` and a planted `sub/.git` are otherwise writable, and
+ * git would then read its config from a folder the review controls (ADR 0016, issue #47).
+ */
+export function reviewSandbox(workdir: string) {
+  return {
+    enabled: true,
+    // Refuse to run rather than silently run commands unsandboxed.
+    failIfUnavailable: true,
+    // Sandboxed or not, a command still needs the gate's approval.
+    autoAllowBashIfSandboxed: false,
+    // Claude cannot ask for a command to run outside the sandbox.
+    allowUnsandboxedCommands: false,
+    network: { allowedDomains: [], strictAllowlist: true },
+    filesystem: { denyWrite: [join(workdir, ".git"), join(workdir, "**", ".git")] },
+  } as const satisfies NonNullable<Options["sandbox"]>;
+}

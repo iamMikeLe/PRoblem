@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import type { HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import type { Review } from "@problem/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -37,6 +38,11 @@ describe("session service options", () => {
         network: { allowedDomains: [], strictAllowlist: true },
       },
     });
+    // No write to any .git under the review's folder (issue #47).
+    expect(options?.sandbox?.filesystem?.denyWrite).toEqual([
+      join(dir, ".git"),
+      join(dir, "**", ".git"),
+    ]);
     expect(Object.keys(options?.mcpServers ?? {})).toEqual(["problem"]);
     expect(options?.mcpServers?.problem).toMatchObject({ type: "sdk", name: "problem" });
     expect(options?.env?.GIT_LFS_SKIP_SMUDGE).toBe("1");
