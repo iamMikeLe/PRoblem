@@ -49,6 +49,11 @@ describe("git calls inside a review worktree ignore config-driven programs", () 
     expect(existsSync(marker)).toBe(false);
   });
 
+  it("turns off lazy fetching of missing objects for calls that ask for no hooks", async () => {
+    const env = await runGit(worktree, ["-c", "alias.e=!env", "e"], { noHooks: true });
+    expect(env.split("\n")).toContain("GIT_NO_LAZY_FETCH=1");
+  });
+
   it("does not run them for the changed-file list", async () => {
     const files = await changedFiles(worktree, base, head);
     expect(files.map((f) => f.path)).toEqual(["a.txt"]);

@@ -4,13 +4,16 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { CloseReviewResult, CreateReviewRequest, Review, UpdateCheck } from "@problem/shared";
 import type { ActivityService } from "../activity/service.ts";
+import { assertSandboxablePath } from "../claude/reviewOptions.ts";
 import { AppFailure, type Logger } from "../errors.ts";
 import type { GhClient } from "../git/gh.ts";
+import { assertPlainProjectFolder } from "../git/pointer.ts";
 import { listBranches, mergeBase, resolveBaseCommit } from "../git/refs.ts";
 import { addWorktree, removeWorktree } from "../git/worktree.ts";
 import { isUniqueViolation } from "../projects/repository.ts";
 import { checkOutInPlace, restoreProjectFolder, undoCheckout } from "./checkout.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
+import { assertReviewFolderSafe } from "./guard.ts";
 import { createCheckoutQueue } from "./queue.ts";
 import { refreshReview } from "./refresh.ts";
 import { insertReview, listOpenReviews, markReviewClosed } from "./repository.ts";
@@ -35,6 +38,8 @@ export interface ReviewService {
   create(input: CreateReviewRequest): Promise<Review>;
   close(id: string): Promise<CloseReviewResult>;
   branches(projectId: string): Promise<string[]>;
+  /** Refuses (`checkout_failed`) when the review's folder has a rewritten `.git` (issue #47). */
+  assertFolderSafe(id: string): Promise<void>;
   /** Fetches the review's branch or pull request and compares its head (ADR 0013). */
   checkUpdate(id: string): Promise<UpdateCheck>;
   /**
@@ -60,6 +65,8 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
   async function create(input: CreateReviewRequest): Promise<Review> {
     const project = projectOrFail(db, input.projectId);
     const root = project.path;
+    // An earlier in-place review may have left a redirected `.git` behind.
+    assertPlainProjectFolder(root);
     const looksLikeUrl = input.source.includes("://");
     const head = looksLikeUrl
       ? await resolvePullRequest(gh, root, input.source)
@@ -74,6 +81,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     const start = async (): Promise<Review> => {
       let workdir = root;
       let restore: string | null = null;
+      assertSandboxablePath(input.isolated ? deps.worktreesDir : root);
       if (input.isolated) {
         const parent = join(deps.worktreesDir, project.id);
         await mkdir(parent, { recursive: true, mode: 0o700 });
@@ -154,6 +162,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
             await removeWorktree(root, review.workdir);
           }
         } else {
+          assertPlainProjectFolder(root);
           note = await restoreProjectFolder(root, review, restoreBranch);
         }
       } catch (error) {
@@ -177,6 +186,14 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     get: (id) => openRecord(db, id).review,
     create,
     close,
-    branches: async (projectId) => listBranches(projectOrFail(db, projectId).path),
+    branches: async (projectId) => {
+      const root = projectOrFail(db, projectId).path;
+      assertPlainProjectFolder(root);
+      return listBranches(root);
+    },
+    assertFolderSafe: async (id) => {
+      const { review } = openRecord(db, id);
+      await assertReviewFolderSafe(projectOrFail(db, review.projectId).path, review);
+    },
   };
 }

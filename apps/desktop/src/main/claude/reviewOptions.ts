@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
+import { AppFailure } from "../errors.ts";
 
 const ALLOWED_ENV = new Set([
   "PATH",
@@ -51,6 +52,20 @@ export function reviewEnv(env: NodeJS.ProcessEnv): Record<string, string> {
     // and the like from the environment of the commands it runs.
     CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1",
   };
+}
+
+/**
+ * `[ ] * ? { }` in the folder's path would turn the `denyWrite` entries below into patterns that
+ * no longer match its `.git`, and the sandbox's escaping rules are not confirmed: refuse such
+ * folders instead.
+ */
+export function assertSandboxablePath(folder: string): void {
+  if (/[[\]*?{}]/.test(folder)) {
+    throw new AppFailure(
+      "invalid_path",
+      `Reviews cannot run in ${folder}: the sandbox cannot protect a folder whose path has any of [ ] * ? { }. Move the project, then try again.`,
+    );
+  }
 }
 
 /**

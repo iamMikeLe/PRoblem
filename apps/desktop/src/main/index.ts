@@ -108,7 +108,10 @@ async function start(): Promise<void> {
     log,
   });
   const findings = createFindingsService({ db, broadcast, log });
-  const changes = createChangesService({ review: (id) => reviews.get(id) });
+  const changes = createChangesService({
+    review: (id) => reviews.get(id),
+    guard: (id) => reviews.assertFolderSafe(id),
+  });
   const github = createGitHubService({
     db,
     gh,

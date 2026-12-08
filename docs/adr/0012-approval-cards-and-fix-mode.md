@@ -76,7 +76,7 @@ The audit found the following, and each has a regression test:
 
 ## Sandbox (follow-up, 2026-11-18)
 An approved command used to run with the user's full rights. Every Bash command of a review now
-runs in Claude Code's OS sandbox (`REVIEW_SANDBOX` in `claude/sessions.ts`; seatbelt on macOS).
+runs in Claude Code's OS sandbox (`reviewSandbox` in `claude/reviewOptions.ts`; seatbelt on macOS).
 This was the user's choice: sandbox, no network.
 - **What the sandbox allows:** writes only inside the review's folder, and no network
   (`allowedDomains: []`, `strictAllowlist`).

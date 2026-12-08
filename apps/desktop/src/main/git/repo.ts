@@ -121,7 +121,8 @@ export function runGit(
         env: {
           ...gitEnv(),
           // Git LFS would download objects from a URL the PR can set in `.lfsconfig`; keep pointers.
-          ...(noHooks ? { GIT_LFS_SKIP_SMUDGE: "1" } : {}),
+          // A partial clone's promisor remote could start a fetch (and its programs) on a diff.
+          ...(noHooks ? { GIT_LFS_SKIP_SMUDGE: "1", GIT_NO_LAZY_FETCH: "1" } : {}),
           ...(unattended ? UNATTENDED_ENV : {}),
         },
         timeout: timeoutMs,
