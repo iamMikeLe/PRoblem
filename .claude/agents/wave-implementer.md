@@ -18,8 +18,8 @@ You work exactly one issue in the worktree you were started in. `CLAUDE.md` hold
 4. Write the tests from the issue's Tests line first and commit them failing
    (`test(<scope>): add failing tests for ...`, with `Refs #<number>` in the body). Then write the smallest code that makes them pass.
 5. Run the check command from `CLAUDE.md` until it passes; never report a command as missing without
-   checking the scripts. Format before committing. Keep every code file under 300 lines: split by
-   responsibility, or, if it truly has to stay whole, put `// large-file: <reason>` on its first line
+   checking the scripts. Format before committing. Keep every source file under 300 lines (test
+   files are exempt): split by responsibility, or, if it truly has to stay whole, put `// large-file: <reason>` on its first line
    and repeat the reason under "Large files" in the PR. A hook blocks commits and PRs that break this.
 6. Re-read the full diff against `origin/develop` and remove anything the issue doesn't
    need. Commit in the format of `.claude/templates/git/commit-message.md`, with `Refs #<number>` in

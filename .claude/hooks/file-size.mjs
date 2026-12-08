@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // PreToolUse hook (Bash): before `git commit`, `gh pr create` or `gh pr ready`, block if a changed
 // code file is over the line limit and its first line has no "large-file: <reason>" comment.
-// Checks staged files and files changed against the base branch.
+// Test files are exempt. Checks staged files and files changed against the base branch.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,6 +17,12 @@ const EXTENSIONS = (
   .map((extension) => extension.trim().replace(/^\./, ""))
   .filter(Boolean);
 const CODE = new RegExp(`\\.(${EXTENSIONS.join("|")})$`);
+// Test files are exempt from the limit. FILE_SIZE_TEST_PATTERN (a regular expression on the repo-relative
+// path) overrides this default; set it to an empty string to count test files again.
+const TEST_PATTERN =
+  process.env.FILE_SIZE_TEST_PATTERN ??
+  String.raw`(^|/)(tests?|__tests__|specs?|e2e)/|\.(test|spec)\.[^/]+$|_test\.[^/]+$|(^|/)test_[^/]+\.py$|Tests?\.(java|kt|kts|scala|cs|swift)$`;
+const TEST = TEST_PATTERN ? new RegExp(TEST_PATTERN) : null;
 
 let raw = "";
 for await (const chunk of process.stdin) raw += chunk;
@@ -46,7 +52,7 @@ const files = new Set(
   ]
     .join("\n")
     .split("\n")
-    .filter((file) => CODE.test(file)),
+    .filter((file) => CODE.test(file) && !TEST?.test(file)),
 );
 
 const tooLong = [];

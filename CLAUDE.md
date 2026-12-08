@@ -113,7 +113,8 @@ Rules for every flow:
 ## Size
 
 - The smallest change that fully solves the issue. No refactors outside it; list them as follow-ups.
-- Aim for files around 100-150 lines. No code file (source and tests alike) over 300 lines: split it
-  by responsibility. If there's a good reason to keep it whole, put a `// large-file: <reason>`
-  comment on its first line and repeat the reason in the PR. A hook blocks commits and PRs that
-  change a file over the limit without one.
+- Aim for files around 100-150 lines. No source file over 300 lines: split it by responsibility. If
+  there's a good reason to keep it whole, put a `// large-file: <reason>` comment on its first line
+  and repeat the reason in the PR. A hook blocks commits and PRs that change a file over the limit
+  without one. Test files (`*.test.ts(x)` and everything under `test/` or `e2e/`) are exempt: they
+  can pass 300 lines, though splitting a long one by the behaviour it covers still helps.

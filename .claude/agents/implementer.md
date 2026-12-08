@@ -28,7 +28,8 @@ quality gate is clean.
 - **Tests first for logic.** Write the failing test, then the code. Tests mirror `src/` under
   `apps/desktop/test/` (or `packages/shared/test/`) and cover the main path and at least one edge or
   failure case.
-- **Files under 300 lines.** Split a code file by responsibility before it passes 300 lines. If it
+- **Files under 300 lines.** Split a source file by responsibility before it passes 300 lines (test
+  files are exempt). If it
   truly has to stay whole, put a `large-file: <reason>` comment on its first line and repeat the
   reason in the PR. A hook blocks commits that break this.
 - **One piece at a time.** Finish code, tests, types and lint for one piece before starting the next.

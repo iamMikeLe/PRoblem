@@ -19,7 +19,7 @@ Edge cases: <...>
 Keyboard and accessibility (UI changes): <...>
 
 ## Large files
-None. <Or: each code file over 300 lines and why it stays whole.>
+None. <Or: each source file over 300 lines and why it stays whole.>
 
 ## Checklist
 ### Errors

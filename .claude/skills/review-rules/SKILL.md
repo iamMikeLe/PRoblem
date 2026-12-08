@@ -40,7 +40,7 @@ line. No general advice.
 ## Code quality
 
 - **`code.no-suppressions`** - No new type-checker or linter suppression without a one-line reason.
-- **`code.file-size`** - No changed code file is over 300 lines unless its first line has a
+- **`code.file-size`** - No changed source file is over 300 lines (test files are exempt) unless its first line has a
   `large-file: <reason>` comment and the PR repeats the reason. A reason that doesn't hold up (the file
   has separable responsibilities) is a violation.
 - **`code.full-names`** - New names are spelled out. Common terms (`id`, `url`) and short-lived
