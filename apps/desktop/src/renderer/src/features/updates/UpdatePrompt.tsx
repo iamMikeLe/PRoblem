@@ -1,9 +1,9 @@
 import { Button, Caption1, makeStyles, Spinner, Tooltip, tokens } from "@fluentui/react-components";
 import { ArrowSyncRegular, ErrorCircleRegular } from "@fluentui/react-icons";
 import { useEffect } from "react";
-import { useInstallUpdate, useUpdateInfo } from "./queries.ts";
+import { SLOW_RESTART, useInstallUpdate, useUpdateInfo } from "./queries.ts";
 
-const SLOW_RESTART = "Restart is taking long; quit PRoblem to finish updating";
+const SLOW_SHORT = "Restart is slow";
 
 const useStyles = makeStyles({
   root: {
@@ -26,7 +26,16 @@ const useStyles = makeStyles({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  slow: { color: tokens.colorNeutralForeground2, minWidth: 0, WebkitAppRegion: "no-drag" },
+  slow: {
+    color: tokens.colorNeutralForeground2,
+    minWidth: 0,
+    flexShrink: 1,
+    maxWidth: "160px",
+    WebkitAppRegion: "no-drag",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   icon: { verticalAlign: "middle", marginRight: tokens.spacingHorizontalXS },
   // Read out by screen readers, not shown: the button itself appears without a focus change.
   announce: {
@@ -57,8 +66,9 @@ export function UpdatePrompt() {
   useEffect(() => {
     if (status) reset();
   }, [status, reset]);
+  // While the restart is slow, the visible caption below is the status element.
   const announcement = slow
-    ? SLOW_RESTART
+    ? ""
     : restarting
       ? "Restarting…"
       : state?.status === "downloaded"
@@ -79,9 +89,11 @@ export function UpdatePrompt() {
         </Tooltip>
       )}
       {slow && (
-        <Caption1 className={styles.slow} aria-hidden>
-          {SLOW_RESTART}
-        </Caption1>
+        <Tooltip content={SLOW_RESTART} relationship="description">
+          <Caption1 className={styles.slow} role="status" tabIndex={0}>
+            {SLOW_SHORT}
+          </Caption1>
+        </Tooltip>
       )}
       {version && (
         <Tooltip content={`PRoblem ${version} is downloaded`} relationship="description">

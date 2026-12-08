@@ -110,7 +110,8 @@ export function createHandlers({
     },
     "github:conversation": ({ id }) => github.conversation(id),
     "github:preview": ({ id }) => github.preview(id),
-    "github:post": (input) => github.post(input),
+    // A post in flight holds the restart back, like a refresh.
+    "github:post": (input) => updates.guardWork("change", () => github.post(input)),
     "github:open": async ({ url }) => {
       if (!isGitHubUrl(url))
         throw new AppFailure("invalid_url", "Only github.com links can be opened");

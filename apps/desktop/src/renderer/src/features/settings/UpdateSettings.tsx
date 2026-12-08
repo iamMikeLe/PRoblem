@@ -10,7 +10,7 @@ import {
 } from "@fluentui/react-components";
 import type { UpdateState } from "@problem/shared";
 import { useEffect } from "react";
-import { useCheckForUpdates, useUpdateInfo } from "../updates/queries.ts";
+import { SLOW_RESTART, useCheckForUpdates, useUpdateInfo } from "../updates/queries.ts";
 
 const useStyles = makeStyles({
   section: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
@@ -27,7 +27,7 @@ function describeState(state: UpdateState): string {
     case "downloaded":
       return `Version ${state.version} is ready: use "Update ready – restart" in the title bar.`;
     case "installing":
-      return "Restarting…";
+      return state.slow ? SLOW_RESTART : "Restarting…";
     case "idle":
     case "error":
       return "";

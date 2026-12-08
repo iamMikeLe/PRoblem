@@ -54,9 +54,10 @@ released as a `.dmg` on GitHub. Constraints:
   A review being created, refreshed or closed also holds the restart back. The title bar shows
   "Restarting…". If the restart throws or fires the `error` event, the state becomes `error`.
 - If the app has not quit after 60 seconds the state stays `installing` with `slow: true`, and the
-  title bar says "Restart is taking long; quit PRoblem to finish updating". New turns stay
-  refused, because Squirrel installs the zip it already fetched on the next normal quit, which
-  would cut a turn off.
+  title bar shows "Restart is slow" (full text on hover: quit PRoblem and reopen it to finish
+  updating). New turns stay refused: if Squirrel has already fetched the zip, it installs it on
+  the next normal quit, which would cut a turn off; otherwise the update is offered again after
+  the next start.
 - A download that stays `available` without an error no longer blocks checks for good: after one
   check interval a new check may run.
 - **Open:** that the `zip` from `release:mac` keeps the notarization ticket must be checked once
