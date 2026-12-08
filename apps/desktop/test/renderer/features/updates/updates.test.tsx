@@ -81,7 +81,7 @@ describe("Updates", () => {
     expect((await screen.findByRole("alert")).getAttribute("tabindex")).toBe("0");
   });
 
-  it("shows a slow restart and what to do", async () => {
+  it("shows a slow restart as a short status with the full instruction", async () => {
     const api = stubBridge([makeProject("p1", "payments-api")]);
     renderApp();
     await screen.findByRole("button", { name: /Keyboard shortcuts/ });
@@ -91,8 +91,33 @@ describe("Updates", () => {
         state: { status: "installing", version: "0.2.0", slow: true },
       }),
     );
-    const texts = await screen.findAllByText(/Restart is taking long; quit PRoblem/);
-    expect(texts.length).toBeGreaterThan(0);
+    const status = await screen.findByText("Restart is slow");
+    expect(status.getAttribute("role")).toBe("status");
+    expect(status.getAttribute("tabindex")).toBe("0");
+
+    fireEvent.pointerEnter(status);
+    fireEvent.mouseEnter(status);
+    expect((await screen.findByRole("tooltip")).textContent).toBe(
+      "Restart is taking long; quit PRoblem and reopen it to finish updating.",
+    );
+  });
+
+  it("repeats the instruction in Settings when the restart is slow", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await screen.findByText(/Version 0\.1\.0/);
+    act(() =>
+      api.emit({
+        type: "app.update",
+        state: { status: "installing", version: "0.2.0", slow: true },
+      }),
+    );
+    expect(
+      await screen.findByText(
+        "Restart is taking long; quit PRoblem and reopen it to finish updating.",
+      ),
+    ).toBeTruthy();
   });
 
   it("drops an old install error when the update state changes", async () => {

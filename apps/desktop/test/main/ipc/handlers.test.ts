@@ -23,9 +23,10 @@ function restartingHandlers() {
   listeners.get("update-downloaded")?.({ version: "0.2.0" });
   updates.install();
   const reviews = { create: never, close: never, refresh: never, get: never };
+  const github = { post: never };
   const sessions = { send: never, start: never, cancel: never, withoutTurns: never };
   // Only the members these handlers touch are present: the rest of the services is not needed.
-  const deps = { updates, reviews, sessions, log: silentLogger } as unknown as HandlerDeps;
+  const deps = { updates, reviews, sessions, github, log: silentLogger } as unknown as HandlerDeps;
   return { handlers: createHandlers(deps), never };
 }
 
@@ -67,12 +68,41 @@ describe("handlers while a refresh is running", () => {
   });
 });
 
+describe("handlers while a post is in flight", () => {
+  it("holds the restart back until the post has finished", async () => {
+    let finish: () => void = () => {};
+    const post = vi.fn(() => new Promise((resolve) => (finish = () => resolve(null))));
+    const listeners = new Map<string, (payload?: { version: string }) => void>();
+    const updates = createUpdateService({
+      updater: {
+        autoInstallOnAppQuit: true,
+        allowDowngrade: true,
+        on: (event, listener) => void listeners.set(event, listener),
+        checkForUpdates: async () => null,
+        quitAndInstall: () => {},
+      },
+      broadcast: () => {},
+      log: silentLogger,
+      version: "0.1.0",
+      enabled: true,
+    });
+    listeners.get("update-downloaded")?.({ version: "0.2.0" });
+    const deps = { updates, github: { post }, log: silentLogger } as unknown as HandlerDeps;
+    const posting = createHandlers(deps)["github:post"]({ id: "r1" } as never);
+    expect(() => updates.install()).toThrow(AppFailure);
+    finish();
+    await posting;
+    expect(() => updates.install()).not.toThrow();
+  });
+});
+
 describe("handlers while the app restarts to update", () => {
   it.each([
     ["reviews:create", { projectId: "p1", kind: "branch", branch: "main" }],
     ["reviews:send", { id: "r1", text: "hi" }],
     ["reviews:refresh", { id: "r1" }],
     ["reviews:close", { id: "r1" }],
+    ["github:post", { id: "r1" }],
   ] as const)("%s is refused with review_busy and reaches no service", async (channel, input) => {
     const { handlers, never } = restartingHandlers();
     const handler = handlers[channel] as (input: unknown) => unknown;
