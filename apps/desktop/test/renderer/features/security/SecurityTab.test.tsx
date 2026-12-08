@@ -91,12 +91,12 @@ describe("Security tab", () => {
     const checks = await openSecurity();
 
     expect(
-      screen.getByRole("heading", { name: /Security scan: 1 security issue found/ }),
+      await screen.findByRole("heading", { name: /Security scan: 1 security issue found/ }),
     ).toBeTruthy();
     expect(statusOf(checks, "injection")).toMatch(/^Issues found/);
     expect(statusOf(checks, "secrets")).toMatch(/^Passed/);
 
-    const card = screen.getByRole("article", { name: "Security finding #1" });
+    const card = await screen.findByRole("article", { name: "Security finding #1" });
     expect(within(card).getByText("Blocker")).toBeTruthy();
     expect(within(card).getByText("SQL built from the search query")).toBeTruthy();
     expect(within(card).getByText("Injection")).toBeTruthy();
@@ -107,7 +107,7 @@ describe("Security tab", () => {
     expect(within(card).getByText("Use a parameterized query.")).toBeTruthy();
     expect(screen.queryByText("Unclear name")).toBeNull();
     // The tab's badge counts it.
-    expect(screen.getByRole("tab", { name: /Security\s*1/ })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Security\s*1/ })).toBeTruthy();
 
     // The Findings tab is unchanged: only the other finding.
     fireEvent.click(screen.getByRole("tab", { name: /Findings/ }));
@@ -125,7 +125,7 @@ describe("Security tab", () => {
     const checks = await openSecurity();
 
     expect(statusOf(checks, "secrets")).toBe("Issues found (1)");
-    const card = screen.getByRole("article", { name: "Security finding #2" });
+    const card = await screen.findByRole("article", { name: "Security finding #2" });
     expect(within(card).getByRole("button", { name: ".env.example:3" })).toBeTruthy();
     expect(within(card).getByText(/Rotate the key/)).toBeTruthy();
   });
@@ -136,7 +136,7 @@ describe("Security tab", () => {
     const checks = await openSecurity();
 
     expect(
-      screen.getByRole("heading", { name: /Security scan: No security issues found/ }),
+      await screen.findByRole("heading", { name: /Security scan: No security issues found/ }),
     ).toBeTruthy();
     expect(screen.getByText("Scanned 4 files: the API handler and its tests.")).toBeTruthy();
     const rows = within(checks).getAllByRole("listitem");
@@ -193,7 +193,9 @@ describe("Security tab", () => {
   it("lists what will be checked before the first scan", async () => {
     stubBridge([project], [makeReview("r1", project)]);
     const checks = await openSecurity();
-    expect(screen.getByRole("heading", { name: /Security scan: Not scanned yet/ })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: /Security scan: Not scanned yet/ }),
+    ).toBeTruthy();
     for (const category of SECURITY_CATEGORY_ORDER) {
       expect(statusOf(checks, category)).toMatch(/^Not scanned yet/);
     }
@@ -202,7 +204,7 @@ describe("Security tab", () => {
   it("updates live when Claude reports a scan and findings", async () => {
     const api = stubBridge([project], [makeReview("r1", project)]);
     await openSecurity();
-    expect(screen.getByRole("heading", { name: /Not scanned yet/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /Not scanned yet/ })).toBeTruthy();
 
     act(() => {
       api.emit({ type: "review.findings", reviewId: "r1", findings: [leakedKey] });
@@ -218,7 +220,7 @@ describe("Security tab", () => {
     api.securityScans.r1 = makeScan("r1", ["injection"]);
     const checks = await openSecurity();
 
-    const card = screen.getByRole("article", { name: "Security finding #1" });
+    const card = await screen.findByRole("article", { name: "Security finding #1" });
     fireEvent.click(within(card).getByRole("button", { name: "Dismiss" }));
     await waitFor(() => expect(api.findings.r1?.[0]?.verdict).toBe("dismissed"));
     await waitFor(() =>
@@ -226,7 +228,7 @@ describe("Security tab", () => {
     );
     // The scan said "fail"; with its only finding dismissed the row and the header agree.
     expect(statusOf(checks, "injection")).toBe("Resolved");
-    expect(screen.getByRole("heading", { name: /No security issues found/ })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: /No security issues found/ })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: /Security\s*\d/ })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Show dismissed and withdrawn (1)" }));
