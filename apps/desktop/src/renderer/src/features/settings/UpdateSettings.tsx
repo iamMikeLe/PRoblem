@@ -9,7 +9,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import type { UpdateState } from "@problem/shared";
-import { useCheckForUpdates, useUpdateInfo } from "../updates/queries.ts";
+import { useEffect } from "react";
+import { SLOW_RESTART, useCheckForUpdates, useUpdateInfo } from "../updates/queries.ts";
 
 const useStyles = makeStyles({
   section: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalM },
@@ -20,11 +21,13 @@ const useStyles = makeStyles({
 function describeState(state: UpdateState): string {
   switch (state.status) {
     case "checking":
-      return "Checking for updates...";
+      return "Checking for updates…";
     case "available":
       return `Version ${state.version} is downloading.`;
     case "downloaded":
-      return `Version ${state.version} is ready: use "Update ready - restart" in the title bar.`;
+      return `Version ${state.version} is ready: use "Update ready – restart" in the title bar.`;
+    case "installing":
+      return state.slow ? SLOW_RESTART : "Restarting…";
     case "idle":
     case "error":
       return "";
@@ -38,6 +41,11 @@ export function UpdateSettings() {
   const check = useCheckForUpdates();
   const data = info.data;
   const status = data?.state.status;
+  const { reset } = check;
+  // An old "up to date" must not outlive a later download, restart or error.
+  useEffect(() => {
+    if (status && status !== "idle" && status !== "checking") reset();
+  }, [status, reset]);
   const busy = check.isPending || status === "checking" || status === "available";
 
   return (
@@ -70,11 +78,13 @@ export function UpdateSettings() {
         >
           Check for updates
         </Button>
-        {busy && <Spinner size="tiny" />}
+        {busy && <Spinner size="tiny" aria-hidden />}
         {data && (
           <Text className={styles.muted} role="status">
             {describeState(data.state) ||
-              (!busy && check.data?.status === "idle" ? "You are up to date." : "")}
+              (!busy && status === "idle" && check.data?.status === "idle"
+                ? "You are up to date."
+                : "")}
           </Text>
         )}
       </div>

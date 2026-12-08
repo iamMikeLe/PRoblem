@@ -9,6 +9,7 @@ function fakeUpdater(check: () => Promise<unknown>) {
   const listeners = new Map<string, (payload?: Payload) => void>();
   const updater: Updater = {
     autoInstallOnAppQuit: true,
+    allowDowngrade: true,
     on: (event, listener) => void listeners.set(event, listener),
     checkForUpdates: vi.fn(check),
     quitAndInstall: vi.fn(),
@@ -86,6 +87,139 @@ describe("update service", () => {
     fire("update-downloaded", { version: "0.2.0" });
     expect(() => service.install()).toThrow(/review is still running/);
     expect(updater.quitAndInstall).not.toHaveBeenCalled();
+  });
+
+  it("refuses a second install and new review turns once it is restarting", () => {
+    const { service, fire, updater, states } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    expect(() => service.assertNotInstalling()).not.toThrow();
+    service.install();
+    expect(service.info().state).toEqual({ status: "installing", version: "0.2.0" });
+    expect(() => service.install()).toThrow(AppFailure);
+    expect(() => service.assertNotInstalling()).toThrow(/restarting/);
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    expect(states().at(-1)).toBe("installing");
+  });
+
+  it("goes back to the error state when the restart fails", () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    service.install();
+    fire("error", new Error("zip missing"));
+    expect(service.info().state).toEqual({ status: "error", message: "zip missing" });
+    expect(() => service.assertNotInstalling()).not.toThrow();
+  });
+
+  it("never allows a downgrade", () => {
+    expect(setup().updater.allowDowngrade).toBe(false);
+  });
+
+  it("lets a check run again when a download has stalled for a whole interval", async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, fire, updater } = setup();
+      await service.check();
+      fire("update-available", { version: "0.2.0" });
+      vi.setSystemTime(Date.now() + 4 * 60 * 60 * 1000 - 61 * 1000);
+      await service.check();
+      expect(updater.checkForUpdates).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 2000);
+      await service.check();
+      expect(updater.checkForUpdates).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses an install while a review is being created, and creating once restarting", async () => {
+    const { service, fire, updater } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const creating = service.guardWork(
+      "create",
+      () => new Promise<string>((r) => (finish = () => r("ok"))),
+    );
+    expect(() => service.install()).toThrow(/still being set up/);
+    finish();
+    await expect(creating).resolves.toBe("ok");
+    service.install();
+    expect(updater.quitAndInstall).toHaveBeenCalledOnce();
+    await expect(service.guardWork("create", async () => "x")).rejects.toThrow(/restarting/);
+  });
+
+  it("releases the guard when creating fails", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    await expect(
+      service.guardWork("create", async () => Promise.reject(new Error("boom"))),
+    ).rejects.toThrow("boom");
+    expect(() => service.install()).not.toThrow();
+  });
+
+  it("goes to the error state when quitAndInstall throws", () => {
+    const { service, fire, updater } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    vi.mocked(updater.quitAndInstall).mockImplementation(() => {
+      throw new Error("no quit");
+    });
+    expect(() => service.install()).not.toThrow();
+    expect(service.info().state).toEqual({ status: "error", message: "no quit" });
+  });
+
+  it("refuses an install while a refresh or close is running", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const running = service.guardWork(
+      "change",
+      () => new Promise<null>((r) => (finish = () => r(null))),
+    );
+    expect(() => service.install()).toThrow(/refreshed or closed/);
+    finish();
+    await running;
+    expect(() => service.install()).not.toThrow();
+  });
+
+  it("says a post is in flight when it holds the restart back", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const posting = service.guardWork(
+      "post",
+      () => new Promise<null>((r) => (finish = () => r(null))),
+    );
+    expect(() => service.install()).toThrow(/posted to GitHub/);
+    finish();
+    await posting;
+    expect(() => service.install()).not.toThrow();
+  });
+
+  it("keeps refusing new turns after a slow restart, and says so", () => {
+    vi.useFakeTimers();
+    try {
+      const first = setup();
+      first.fire("update-downloaded", { version: "0.2.0" });
+      first.service.install();
+      vi.advanceTimersByTime(59_000);
+      expect(first.service.info().state).toEqual({ status: "installing", version: "0.2.0" });
+      vi.advanceTimersByTime(2_000);
+      expect(first.service.info().state).toEqual({
+        status: "installing",
+        version: "0.2.0",
+        slow: true,
+      });
+      expect(() => first.service.assertNotInstalling()).toThrow(AppFailure);
+      expect(() => first.service.install()).toThrow(AppFailure);
+
+      const second = setup();
+      second.fire("update-downloaded", { version: "0.2.0" });
+      second.service.install();
+      second.service.stop();
+      vi.advanceTimersByTime(120_000);
+      expect(second.service.info().state).toEqual({ status: "installing", version: "0.2.0" });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("skips a check right after another and while a download is running", async () => {

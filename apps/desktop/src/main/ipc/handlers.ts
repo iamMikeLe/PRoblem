@@ -74,27 +74,34 @@ export function createHandlers({
     "projects:branches": ({ id }) => reviews.branches(id),
     "reviews:list": () => reviews.list(),
     "reviews:create": async (input) => {
-      const review = await reviews.create(input);
-      // Claude starts reviewing right away, knowing what reviewers already said on the PR.
-      sessions.start(review, await github.firstDigest(review));
-      return reviews.get(review.id);
+      // The restart waits for this: the review's first turn must not start during the quit.
+      return updates.guardWork("create", async () => {
+        const review = await reviews.create(input);
+        // Claude starts reviewing right away, knowing what reviewers already said on the PR.
+        sessions.start(review, await github.firstDigest(review));
+        return reviews.get(review.id);
+      });
     },
     "reviews:close": async ({ id }) => {
-      // Stop Claude first, so nothing runs in the folder while it is removed or switched back.
-      await sessions.cancel(id);
-      return reviews.close(id);
+      return updates.guardWork("change", async () => {
+        // Stop Claude first, so nothing runs in the folder while it is removed or switched back.
+        await sessions.cancel(id);
+        return reviews.close(id);
+      });
     },
     "reviews:events": ({ id }) => {
       reviews.get(id);
       return sessions.entries(id);
     },
     "reviews:send": (input) => {
+      updates.assertNotInstalling();
       sessions.send(input);
       return null;
     },
     "reviews:checkUpdate": ({ id }) => reviews.checkUpdate(id),
     // The folder must not move under Claude's feet: no turn runs or starts during a refresh.
-    "reviews:refresh": ({ id }) => sessions.withoutTurns(id, () => reviews.refresh(id)),
+    "reviews:refresh": ({ id }) =>
+      updates.guardWork("change", () => sessions.withoutTurns(id, () => reviews.refresh(id))),
     "changes:files": ({ id }) => changes.files(id),
     "search:query": ({ text }) => search.query(text),
     "app:reportError": (report) => {
@@ -103,7 +110,8 @@ export function createHandlers({
     },
     "github:conversation": ({ id }) => github.conversation(id),
     "github:preview": ({ id }) => github.preview(id),
-    "github:post": (input) => github.post(input),
+    // A post in flight holds the restart back, like a refresh.
+    "github:post": (input) => updates.guardWork("post", () => github.post(input)),
     "github:open": async ({ url }) => {
       if (!isGitHubUrl(url))
         throw new AppFailure("invalid_url", "Only github.com links can be opened");

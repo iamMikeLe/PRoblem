@@ -1,17 +1,42 @@
-import { Button, Caption1, makeStyles, Tooltip, tokens } from "@fluentui/react-components";
-import { ArrowSyncRegular } from "@fluentui/react-icons";
-import { useInstallUpdate, useUpdateInfo } from "./queries.ts";
+import { Button, Caption1, makeStyles, Spinner, Tooltip, tokens } from "@fluentui/react-components";
+import { ArrowSyncRegular, ErrorCircleRegular } from "@fluentui/react-icons";
+import { useEffect } from "react";
+import { SLOW_RESTART, useInstallUpdate, useUpdateInfo } from "./queries.ts";
+
+const SLOW_SHORT = "Restart is slow";
 
 const useStyles = makeStyles({
-  root: { display: "flex", alignItems: "center", gap: tokens.spacingHorizontalS, flexShrink: 0 },
-  button: { whiteSpace: "nowrap", flexShrink: 0, WebkitAppRegion: "no-drag" },
+  root: {
+    position: "relative",
+    minWidth: 0,
+    display: "flex",
+    alignItems: "center",
+    gap: tokens.spacingHorizontalS,
+  },
+  // One width for both labels, so the search box does not jump when the label changes.
+  button: { whiteSpace: "nowrap", flexShrink: 0, minWidth: "210px", WebkitAppRegion: "no-drag" },
   error: {
-    color: tokens.colorPaletteRedForeground1,
-    maxWidth: "240px",
+    color: tokens.colorStatusDangerForeground1,
+    minWidth: 0,
+    flexShrink: 1,
+    maxWidth: "160px",
+    // The title bar drags the window; a tooltip needs the pointer.
+    WebkitAppRegion: "no-drag",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  slow: {
+    color: tokens.colorNeutralForeground2,
+    minWidth: 0,
+    flexShrink: 1,
+    maxWidth: "160px",
+    WebkitAppRegion: "no-drag",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  icon: { verticalAlign: "middle", marginRight: tokens.spacingHorizontalXS },
   // Read out by screen readers, not shown: the button itself appears without a focus change.
   announce: {
     position: "absolute",
@@ -24,35 +49,61 @@ const useStyles = makeStyles({
 });
 
 /**
- * "Update ready - restart" in the title bar once an update is downloaded. The app restarts only
+ * "Update ready – restart" in the title bar once an update is downloaded. The app restarts only
  * on this click, and not while a review is running (the main process refuses and says so here).
  */
 export function UpdatePrompt() {
   const styles = useStyles();
   const state = useUpdateInfo().data?.state;
   const install = useInstallUpdate();
-  const downloaded = state?.status === "downloaded" ? state : undefined;
+  const version =
+    state?.status === "downloaded" || state?.status === "installing" ? state.version : "";
+  const restarting = state?.status === "installing";
+  const slow = state?.status === "installing" && state.slow === true;
+  const { reset } = install;
+  const status = state?.status;
+  // A refusal belongs to the state it was shown in: drop it when the update state moves on.
+  useEffect(() => {
+    if (status) reset();
+  }, [status, reset]);
+  const announcement = slow
+    ? SLOW_RESTART
+    : restarting
+      ? "Restarting…"
+      : state?.status === "downloaded"
+        ? `Update ready: PRoblem ${version} is downloaded.`
+        : "";
 
   return (
     <div className={styles.root}>
       <span className={styles.announce} role="status">
-        {downloaded ? `Update ready: PRoblem ${downloaded.version} is downloaded.` : ""}
+        {announcement}
       </span>
       {install.error && (
-        <Caption1 className={styles.error} role="alert" title={install.error.message}>
-          {install.error.message}
-        </Caption1>
+        <Tooltip content={install.error.message} relationship="description">
+          <Caption1 className={styles.error} role="alert" tabIndex={0}>
+            <ErrorCircleRegular className={styles.icon} aria-hidden />
+            {install.error.message}
+          </Caption1>
+        </Tooltip>
       )}
-      {downloaded && (
-        <Tooltip content={`PRoblem ${downloaded.version} is downloaded`} relationship="description">
+      {slow && (
+        <Tooltip content={SLOW_RESTART} relationship="description">
+          <Caption1 className={styles.slow} tabIndex={0}>
+            {SLOW_SHORT}
+          </Caption1>
+        </Tooltip>
+      )}
+      {version && (
+        <Tooltip content={`PRoblem ${version} is downloaded`} relationship="description">
           <Button
             className={styles.button}
             appearance="primary"
-            icon={<ArrowSyncRegular />}
-            disabledFocusable={install.isPending}
+            icon={restarting ? <Spinner size="tiny" aria-hidden /> : <ArrowSyncRegular />}
+            disabledFocusable={restarting || install.isPending}
             onClick={() => install.mutate()}
           >
-            Update ready - restart
+            {restarting ? "Restarting…" : "Update ready – restart"}
           </Button>
         </Tooltip>
       )}
