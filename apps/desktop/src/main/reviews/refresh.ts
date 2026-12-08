@@ -3,7 +3,7 @@ import { AppFailure } from "../errors.ts";
 import { mergeBase, resolveBaseCommit } from "../git/refs.ts";
 import { checkout, hasLocalChanges, ignoredFilesOverwrittenBy } from "../git/worktree.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
-import { assertReviewFolderSafe } from "./guard.ts";
+import { assertNoNestedGitIn, assertReviewFolderSafe } from "./guard.ts";
 import type { CheckoutQueue } from "./queue.ts";
 import { updateReviewHead } from "./repository.ts";
 import { resolveLatest } from "./resolve.ts";
@@ -25,8 +25,9 @@ export async function refreshReview(
     if (latest.headSha === review.headSha) return review;
     // Uncommitted edits (fix mode, or the user's own in an in-place review) would be lost or
     // block the checkout: the user decides what to do with them first.
-    // Checked again right before each git call: the fetch above can take minutes.
+    // Checked again after the fetch, which can take minutes; the folder walk runs once.
     await assertReviewFolderSafe(root, review);
+    await assertNoNestedGitIn(review);
     if (await hasLocalChanges(review.workdir)) {
       throw new AppFailure(
         "local_changes",

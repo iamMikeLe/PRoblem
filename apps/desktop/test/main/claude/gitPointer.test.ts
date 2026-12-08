@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ALL_COMMANDS, type Grant } from "../../../src/main/claude/grants.ts";
 import { decideToolUse } from "../../../src/main/claude/policy.ts";
+import { reviewSandbox } from "../../../src/main/claude/reviewOptions.ts";
 import { git, makeTempDir } from "../gitFixture.ts";
 
 // Issue #47: can a review rewrite the worktree's `.git` pointer file (or a file in a `.git`
@@ -61,5 +62,10 @@ describe("the gate and the worktree's .git pointer", () => {
     expect(decide("Bash", { command }, false).kind).toBe("ask");
     expect(decide("Bash", { command }, false, [ALL_COMMANDS]).kind).toBe("allow");
     // The gate cannot see what a free-form command writes: the real sandbox is the barrier.
+  });
+
+  it("refuses a sandbox for a folder with glob characters, so its .git deny cannot be missed", () => {
+    expect(() => reviewSandbox(join(dir, "[client]", "app"))).toThrow(/cannot protect/);
+    expect(() => reviewSandbox(worktree)).not.toThrow();
   });
 });

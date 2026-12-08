@@ -4,6 +4,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
@@ -11,6 +13,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createChangesService } from "../../../src/main/changes/service.ts";
 import { checkout } from "../../../src/main/git/worktree.ts";
+import { pullRequestOf } from "../../../src/main/github/pullRequest.ts";
 import { git } from "../gitFixture.ts";
 import { failureCode, useReviewHarness } from "./reviewHarness.ts";
 
@@ -106,21 +109,22 @@ describe("a review folder whose .git was rewritten", () => {
       expect(await failureCode(() => h.reviews.checkUpdate(review.id))).toBe("checkout_failed");
       expect(await failureCode(() => changes.files(review.id))).toBe("checkout_failed");
       expect(await failureCode(() => changes.file(review.id, "b.txt"))).toBe("checkout_failed");
-      expect(existsSync(marker)).toBe(false);
+      // Only the refusal is asserted: these read-only diff calls cannot run the programs anyway
+      // (no hooks, no converters), so a marker could not appear even without the guard.
     });
 
-    it("is refused when a nested .git, in any case, appears", async () => {
+    it("is refused on refresh when a nested .git, in any case, appears (node_modules is skipped)", async () => {
       const review = await h.reviews.create(h.request());
+      newCommit();
+      mkdirSync(join(review.workdir, "node_modules", "p"), { recursive: true });
+      writeFileSync(join(review.workdir, "node_modules", "p", ".git"), "x\n");
       mkdirSync(join(review.workdir, "sub"));
       writeFileSync(join(review.workdir, "sub", ".GIT"), "gitdir: x\n");
-      expect(await failureCode(() => h.reviews.assertFolderSafe(review.id))).toBe(
-        "checkout_failed",
-      );
-      // node_modules is skipped.
-      const other = await h.reviews.create(h.request());
-      mkdirSync(join(other.workdir, "node_modules", "p"), { recursive: true });
-      writeFileSync(join(other.workdir, "node_modules", "p", ".git"), "x\n");
-      await expect(h.reviews.assertFolderSafe(other.id)).resolves.toBeUndefined();
+      // The cheap checks (update check, Changes tab) do not walk the folder.
+      await expect(h.reviews.assertFolderSafe(review.id)).resolves.toBeUndefined();
+      expect(await failureCode(() => h.reviews.refresh(review.id))).toBe("checkout_failed");
+      rmSync(join(review.workdir, "sub"), { recursive: true });
+      await expect(h.reviews.refresh(review.id)).resolves.toMatchObject({ id: review.id });
     });
   });
 
@@ -155,6 +159,53 @@ describe("a review folder whose .git was rewritten", () => {
       expect(await failureCode(() => h.reviews.branches(h.project.id))).toBe("checkout_failed");
       expect(existsSync(marker)).toBe(false);
     });
+  });
+
+  describe("the project's .git/config.worktree (sparse-checkout writes it)", () => {
+    it("is accepted when it was there before the review, refused when it changes during one", async () => {
+      writeFileSync(
+        join(h.fx.repo, ".git", "config.worktree"),
+        "[core]\n\tsparseCheckout = true\n",
+      );
+      const review = await h.reviews.create(h.request({ isolated: false }));
+      await expect(h.reviews.assertFolderSafe(review.id)).resolves.toBeUndefined();
+      appendFileSync(
+        join(h.fx.repo, ".git", "config.worktree"),
+        `[core]\n\tfsmonitor = ${fsmonitor}\n`,
+      );
+      expect(await failureCode(() => h.reviews.assertFolderSafe(review.id))).toBe(
+        "checkout_failed",
+      );
+    });
+
+    it("is refused when it appears during an in-place review", async () => {
+      const review = await h.reviews.create(h.request({ isolated: false }));
+      writeFileSync(
+        join(h.fx.repo, ".git", "config.worktree"),
+        `[core]\n\tfsmonitor = ${fsmonitor}\n`,
+      );
+      expect(await failureCode(() => h.reviews.checkUpdate(review.id))).toBe("checkout_failed");
+    });
+  });
+
+  it("refuses a project whose .git is a symbolic link, with a clear message", async () => {
+    const review = await h.reviews.create(h.request({ isolated: false }));
+    const real = join(h.dir, "real-git");
+    cpSync(join(h.fx.repo, ".git"), real, { recursive: true });
+    rmSync(join(h.fx.repo, ".git"), { recursive: true });
+    symlinkSync(real, join(h.fx.repo, ".git"));
+    await expect(h.reviews.assertFolderSafe(review.id)).rejects.toThrow(/symbolic link/);
+  });
+
+  it("refuses to link a pull request through a rewritten project folder", async () => {
+    const review = await h.reviews.create(h.request({ isolated: false }));
+    writeFileSync(join(h.fx.repo, ".git", "commondir"), evilCommonDir());
+    const link = pullRequestOf(h.db, h.gh, {
+      ...review,
+      source: { kind: "branch", branch: "feature" },
+    });
+    await expect(link).rejects.toMatchObject({ code: "checkout_failed" });
+    expect(existsSync(marker)).toBe(false);
   });
 
   it("refuses to start a review in a folder whose path has glob characters", async () => {

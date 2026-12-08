@@ -1,10 +1,19 @@
-import { linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   assertNoNestedGit,
   assertPlainProjectFolder,
   assertWorktreePointer,
+  worktreeConfigFingerprint,
 } from "../../../src/main/git/pointer.ts";
 import { git, initRepo, makeTempDir } from "../gitFixture.ts";
 
@@ -49,9 +58,17 @@ describe("git pointer checks", () => {
     });
   });
 
-  it("refuses a config.worktree in the project's .git", () => {
+  it("accepts a config.worktree that was there at the start, refuses one that changed or appeared", () => {
+    const start = worktreeConfigFingerprint(repo);
+    expect(start).toBe("absent");
     writeFileSync(join(repo, ".git", "config.worktree"), "[core]\n");
-    expect(() => assertPlainProjectFolder(repo)).toThrow(/config\.worktree/);
+    expect(() => assertPlainProjectFolder(repo, start)).toThrow(/config\.worktree changed/);
+    const sparse = worktreeConfigFingerprint(repo);
+    expect(() => assertPlainProjectFolder(repo, sparse)).not.toThrow();
+    writeFileSync(join(repo, ".git", "config.worktree"), "[core]\n\tfsmonitor = x\n");
+    expect(() => assertPlainProjectFolder(repo, sparse)).toThrow(/changed/);
+    // No record (after a restart): accepted.
+    expect(() => assertPlainProjectFolder(repo)).not.toThrow();
   });
 
   it("refuses a folder without .git, where git would search the parent folders", async () => {
@@ -80,13 +97,33 @@ describe("git pointer checks", () => {
     });
   });
 
-  it("finds a nested .git in any case, but not at the top level or in node_modules", () => {
-    expect(() => assertNoNestedGit(wt)).not.toThrow();
+  it("finds a nested .git in any case, but not at the top level or in node_modules", async () => {
+    await expect(assertNoNestedGit(wt)).resolves.toBeUndefined();
     mkdirSync(join(wt, "node_modules", "p"), { recursive: true });
     writeFileSync(join(wt, "node_modules", "p", ".git"), "x");
-    expect(() => assertNoNestedGit(wt)).not.toThrow();
+    await expect(assertNoNestedGit(wt)).resolves.toBeUndefined();
     mkdirSync(join(wt, "a", "b"), { recursive: true });
     writeFileSync(join(wt, "a", "b", ".Git"), "x");
-    expect(() => assertNoNestedGit(wt)).toThrow(/created/);
+    await expect(assertNoNestedGit(wt)).rejects.toThrow(/created/);
+  });
+
+  it("fails closed: too many entries, or a folder that cannot be read", async () => {
+    for (const name of ["one", "two", "three"]) mkdirSync(join(wt, name));
+    await expect(assertNoNestedGit(wt, 2)).rejects.toThrow(/too many entries/);
+    const locked = join(wt, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o000);
+    try {
+      await expect(assertNoNestedGit(wt)).rejects.toThrow(/cannot be read/);
+    } finally {
+      chmodSync(locked, 0o755);
+    }
+  });
+
+  it("refuses a .git that is a symbolic link, instead of failing with EISDIR", () => {
+    const linked = join(dir, "linked");
+    mkdirSync(linked);
+    symlinkSync(join(repo, ".git"), join(linked, ".git"));
+    expect(() => assertPlainProjectFolder(linked)).toThrow(/symbolic link/);
   });
 });

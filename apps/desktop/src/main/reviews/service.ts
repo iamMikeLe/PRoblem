@@ -7,13 +7,17 @@ import type { ActivityService } from "../activity/service.ts";
 import { assertSandboxablePath } from "../claude/reviewOptions.ts";
 import { AppFailure, type Logger } from "../errors.ts";
 import type { GhClient } from "../git/gh.ts";
-import { assertPlainProjectFolder } from "../git/pointer.ts";
 import { listBranches, mergeBase, resolveBaseCommit } from "../git/refs.ts";
 import { addWorktree, removeWorktree } from "../git/worktree.ts";
 import { isUniqueViolation } from "../projects/repository.ts";
 import { checkOutInPlace, restoreProjectFolder, undoCheckout } from "./checkout.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
-import { assertReviewFolderSafe } from "./guard.ts";
+import {
+  assertProjectFolder,
+  assertReviewFolderSafe,
+  forgetProjectFolder,
+  rememberProjectFolder,
+} from "./guard.ts";
 import { createCheckoutQueue } from "./queue.ts";
 import { refreshReview } from "./refresh.ts";
 import { insertReview, listOpenReviews, markReviewClosed } from "./repository.ts";
@@ -66,7 +70,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     const project = projectOrFail(db, input.projectId);
     const root = project.path;
     // An earlier in-place review may have left a redirected `.git` behind.
-    assertPlainProjectFolder(root);
+    assertProjectFolder(root);
     const looksLikeUrl = input.source.includes("://");
     const head = looksLikeUrl
       ? await resolvePullRequest(gh, root, input.source)
@@ -81,11 +85,13 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     const start = async (): Promise<Review> => {
       let workdir = root;
       let restore: string | null = null;
-      assertSandboxablePath(input.isolated ? deps.worktreesDir : root);
+      // The fetches above took time: check the folder again before anything is checked out.
+      assertProjectFolder(root);
       if (input.isolated) {
         const parent = join(deps.worktreesDir, project.id);
         await mkdir(parent, { recursive: true, mode: 0o700 });
         workdir = join(await realpath(parent), id);
+        assertSandboxablePath(workdir);
         try {
           await addWorktree(root, workdir, head.headSha);
         } catch (error) {
@@ -94,6 +100,9 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
           throw error;
         }
       } else {
+        assertSandboxablePath(workdir);
+        // Claude may now write in the project folder: note what `config.worktree` is today.
+        rememberProjectFolder(root);
         restore = await checkOutInPlace(db, project.id, root, head.headSha);
       }
 
@@ -162,7 +171,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
             await removeWorktree(root, review.workdir);
           }
         } else {
-          assertPlainProjectFolder(root);
+          assertProjectFolder(root);
           note = await restoreProjectFolder(root, review, restoreBranch);
         }
       } catch (error) {
@@ -172,6 +181,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
           ? `The worktree could not be removed (${detail}). Delete ${review.workdir} yourself.`
           : `The project folder could not be switched back (${detail}).`;
       }
+      if (!review.isolated) forgetProjectFolder(root);
       markReviewClosed(db, id, now());
       log.info("review closed", { id });
       return { note };
@@ -188,7 +198,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     close,
     branches: async (projectId) => {
       const root = projectOrFail(db, projectId).path;
-      assertPlainProjectFolder(root);
+      assertProjectFolder(root);
       return listBranches(root);
     },
     assertFolderSafe: async (id) => {

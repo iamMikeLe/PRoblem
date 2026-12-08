@@ -5,6 +5,7 @@ import type { GhClient } from "../git/gh.ts";
 import { githubRepoOf } from "../git/github.ts";
 import { listRemotes, primaryRemote } from "../git/refs.ts";
 import { getProject } from "../projects/repository.ts";
+import { assertProjectFolder } from "../reviews/guard.ts";
 
 /**
  * The review's pull request: its source, or (for a branch) the open PR whose head it is, found
@@ -28,6 +29,7 @@ export async function pullRequestOf(
     if (parsed.success) return parsed.data;
   }
   const project = getProject(db, review.projectId);
+  if (project) assertProjectFolder(project.path);
   const remote = project ? primaryRemote(await listRemotes(project.path)) : undefined;
   const repo = remote ? githubRepoOf(remote.url) : undefined;
   if (!repo) return "This project has no GitHub remote.";

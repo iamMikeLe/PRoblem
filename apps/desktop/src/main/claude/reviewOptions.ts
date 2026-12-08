@@ -75,6 +75,8 @@ export function assertSandboxablePath(folder: string): void {
  * git would then read its config from a folder the review controls (ADR 0016, issue #47).
  */
 export function reviewSandbox(workdir: string) {
+  // Also for reviews that started before this check existed.
+  assertSandboxablePath(workdir);
   return {
     enabled: true,
     // Refuse to run rather than silently run commands unsandboxed.

@@ -1,4 +1,6 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { opendir } from "node:fs/promises";
 import { basename, isAbsolute, join, relative, resolve } from "node:path";
 import { AppFailure } from "../errors.ts";
 import { runGit } from "./repo.ts";
@@ -34,18 +36,49 @@ function pointerTarget(folder: string, file: string): string {
   }
 }
 
+const exists = (path: string): boolean => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * What a project folder's `.git/config.worktree` looked like when a review started: a hash of its
+ * content, or `"absent"`. `git sparse-checkout` writes that file legitimately, so only a change
+ * since then counts as a redirect. `undefined` for a folder whose `.git` is not a folder.
+ */
+export function worktreeConfigFingerprint(folder: string): string | undefined {
+  const dotGit = join(folder, ".git");
+  try {
+    if (!lstatSync(dotGit).isDirectory()) return undefined;
+    const file = join(dotGit, "config.worktree");
+    if (!exists(file)) return "absent";
+    return createHash("sha256").update(readFileSync(file)).digest("hex");
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A project folder (where reviews run in place, and where git fetches for every review). A normal
- * repository has a `.git` folder without `commondir` or `config.worktree`; a folder that is itself
- * a linked worktree has a `.git` file pointing outside of it.
+ * repository has a `.git` folder without `commondir`, and a `config.worktree` that is the same as
+ * when the review started (`expectedWorktreeConfig`; without a record, e.g. after a restart, the
+ * file is accepted). A folder that is itself a linked worktree has a `.git` file pointing outside.
  */
-export function assertPlainProjectFolder(folder: string): void {
+export function assertPlainProjectFolder(folder: string, expectedWorktreeConfig?: string): void {
   const dotGit = join(folder, ".git");
   // Without it git would search the parent folders for a repository.
-  if (!existsSync(dotGit)) refuse("it has no .git");
-  if (lstatSync(dotGit).isDirectory()) {
-    for (const name of ["commondir", "config.worktree"]) {
-      if (existsSync(join(dotGit, name))) refuse(`.git/${name} exists`);
+  if (!exists(dotGit)) refuse("it has no .git");
+  const stat = lstatSync(dotGit);
+  if (stat.isSymbolicLink()) refuse("its .git is a symbolic link");
+  if (stat.isDirectory()) {
+    if (exists(join(dotGit, "commondir"))) refuse(".git/commondir exists");
+    const now = worktreeConfigFingerprint(folder);
+    if (expectedWorktreeConfig !== undefined && now !== expectedWorktreeConfig) {
+      refuse(".git/config.worktree changed");
     }
     return;
   }
@@ -61,7 +94,7 @@ export function assertPlainProjectFolder(folder: string): void {
  */
 export async function assertWorktreePointer(root: string, workdir: string): Promise<void> {
   const dotGit = join(workdir, ".git");
-  if (!existsSync(dotGit)) return refuse("it has no .git");
+  if (!exists(dotGit)) return refuse("it has no .git");
   const stat = lstatSync(dotGit);
   if (!stat.isFile()) return refuse("its .git is not a file");
   // A hard link would let a write elsewhere change this file.
@@ -78,24 +111,27 @@ export async function assertWorktreePointer(root: string, workdir: string): Prom
 /**
  * A review folder made from a commit has no `.git` below its top level (git cannot commit one, and
  * submodules are not checked out). A nested one, in any case, was planted: git would treat the
- * folder as another repository. Bounded, and `node_modules` is skipped.
+ * folder as another repository. `node_modules` is skipped. Fails closed: a folder that cannot be
+ * read, or more than `limit` entries (Claude can create both), refuses. Asynchronous: it walks the
+ * whole folder, so run it once per refresh, not on every click.
  */
-export function assertNoNestedGit(folder: string, limit = 50_000): void {
+export async function assertNoNestedGit(folder: string, limit = 250_000): Promise<void> {
   const pending = [folder];
   let seen = 0;
   for (let dir = pending.pop(); dir !== undefined; dir = pending.pop()) {
-    let entries: import("node:fs").Dirent[];
     try {
-      entries = readdirSync(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    for (const entry of entries) {
-      if (++seen > limit) return;
-      const isGit = entry.name.toLowerCase() === ".git";
-      if (isGit && dir !== folder) refuse(`${relative(folder, join(dir, entry.name))} was created`);
-      if (isGit || entry.name === "node_modules" || !entry.isDirectory()) continue;
-      pending.push(join(dir, entry.name));
+      for await (const entry of await opendir(dir)) {
+        if (++seen > limit) return refuse("it has too many entries to check for a nested .git");
+        const isGit = entry.name.toLowerCase() === ".git";
+        if (isGit && dir !== folder) {
+          return refuse(`${relative(folder, join(dir, entry.name))} was created`);
+        }
+        if (isGit || entry.name === "node_modules" || !entry.isDirectory()) continue;
+        pending.push(join(dir, entry.name));
+      }
+    } catch (error) {
+      if (error instanceof AppFailure) throw error;
+      return refuse(`${relative(folder, dir) || "its folder"} cannot be read`);
     }
   }
 }
