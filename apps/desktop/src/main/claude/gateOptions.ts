@@ -5,7 +5,7 @@ import { FINDINGS_SERVER } from "./names.ts";
 import type { Permissions } from "./permissions.ts";
 import { REVIEW_TOOLS } from "./policy.ts";
 import { reviewSystemAppend } from "./prompt.ts";
-import { REVIEW_SANDBOX, reviewEnv } from "./reviewOptions.ts";
+import { reviewEnv, reviewSandbox } from "./reviewOptions.ts";
 import type { SessionContext } from "./sessionContext.ts";
 import type { Turn } from "./sessionTypes.ts";
 
@@ -100,7 +100,7 @@ export function optionsFor(
     settings: { disableAllHooks: false },
     // Approved commands run in Claude Code's OS sandbox (ADR 0012): writes only inside the
     // review's folder, no network, and no way for Claude to opt a command out of it.
-    sandbox: REVIEW_SANDBOX,
+    sandbox: reviewSandbox(review.workdir),
     env: reviewEnv(process.env),
     includePartialMessages: true,
     systemPrompt: {

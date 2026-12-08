@@ -3,6 +3,7 @@ import { AppFailure } from "../errors.ts";
 import { mergeBase, resolveBaseCommit } from "../git/refs.ts";
 import { checkout, hasLocalChanges, ignoredFilesOverwrittenBy } from "../git/worktree.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
+import { assertNoNestedGitIn, assertReviewFolderSafe } from "./guard.ts";
 import type { CheckoutQueue } from "./queue.ts";
 import { updateReviewHead } from "./repository.ts";
 import { resolveLatest } from "./resolve.ts";
@@ -18,10 +19,15 @@ export async function refreshReview(
   return serialized(first.projectId, async () => {
     const { review } = openRecord(db, id);
     const root = projectOrFail(db, review.projectId).path;
+    // A review can have rewritten `.git` in its folder; git must not read that (issue #47).
+    await assertReviewFolderSafe(root, review);
     const latest = await resolveLatest(gh, review, root);
     if (latest.headSha === review.headSha) return review;
     // Uncommitted edits (fix mode, or the user's own in an in-place review) would be lost or
     // block the checkout: the user decides what to do with them first.
+    // Checked again after the fetch, which can take minutes; the folder walk runs once.
+    await assertReviewFolderSafe(root, review);
+    await assertNoNestedGitIn(review);
     if (await hasLocalChanges(review.workdir)) {
       throw new AppFailure(
         "local_changes",
@@ -37,8 +43,10 @@ export async function refreshReview(
         );
       }
     }
+    await assertReviewFolderSafe(root, review);
     const baseSha = await resolveBaseCommit(root, latest.remote, review.baseBranch);
     const mergeBaseSha = (await mergeBase(root, latest.headSha, baseSha)) ?? null;
+    await assertReviewFolderSafe(root, review);
     await checkout(review.workdir, { sha: latest.headSha });
     updateReviewHead(
       db,

@@ -12,7 +12,11 @@ export interface ChangesService {
  * (ADR 0013). Only commits are compared: uncommitted edits in the review's folder are not part of
  * the pull request.
  */
-export function createChangesService(deps: { review: (id: string) => Review }): ChangesService {
+export function createChangesService(deps: {
+  review: (id: string) => Review;
+  /** Refuses when the review's folder has a rewritten `.git` (issue #47). */
+  guard: (id: string) => Promise<void>;
+}): ChangesService {
   const range = (review: Review) => ({
     from: review.mergeBaseSha ?? review.baseSha,
     to: review.headSha,
@@ -35,6 +39,7 @@ export function createChangesService(deps: { review: (id: string) => Review }): 
 
   async function files(reviewId: string): Promise<ChangeSet> {
     const review = deps.review(reviewId);
+    await deps.guard(reviewId);
     const { from, to } = range(review);
     return { fromSha: from, toSha: to, files: await list(review.workdir, from, to) };
   }
@@ -43,6 +48,7 @@ export function createChangesService(deps: { review: (id: string) => Review }): 
     files,
     async file(reviewId, path) {
       const review = deps.review(reviewId);
+      await deps.guard(reviewId);
       const { from, to } = range(review);
       // Only paths git itself listed reach the next git call.
       const file = (await list(review.workdir, from, to)).find((f) => f.path === path);

@@ -1,6 +1,7 @@
 import type { UpdateCheck } from "@problem/shared";
 import { commitsBetween, isAncestor } from "../git/refs.ts";
 import { openRecord, projectOrFail, type ReviewContext } from "./context.ts";
+import { assertReviewFolderSafe } from "./guard.ts";
 import type { CheckoutQueue } from "./queue.ts";
 import { getReviewRecord } from "./repository.ts";
 import { resolveLatest, type Unattended } from "./resolve.ts";
@@ -16,6 +17,7 @@ export async function checkUpdate(
   const { db, gh, activity } = ctx;
   const { review } = openRecord(db, id);
   const root = projectOrFail(db, review.projectId).path;
+  await assertReviewFolderSafe(root, review);
   const latest = await resolveLatest(gh, review, root, options);
   if (latest.headSha === review.headSha) {
     return {

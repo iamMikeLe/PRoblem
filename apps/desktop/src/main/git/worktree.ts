@@ -6,9 +6,19 @@ const CHECKOUT_TIMEOUT_MS = 120_000;
 /** True when tracked files have uncommitted changes (untracked files do not block a checkout). */
 export async function hasLocalChanges(root: string): Promise<boolean> {
   // Runs in code under review (a worktree, or the project folder): no hooks, no fsmonitor.
-  const out = await runGit(root, ["status", "--porcelain", "--untracked-files=no"], {
-    noHooks: true,
-  });
+  const out = await runGit(
+    root,
+    [
+      "status",
+      "--porcelain",
+      "--untracked-files=no",
+      // A `sub/.git` planted by a review turns a folder into a submodule git would enter.
+      "--ignore-submodules=all",
+    ],
+    {
+      noHooks: true,
+    },
+  );
   return out.trim() !== "";
 }
 
@@ -51,20 +61,19 @@ export async function addWorktree(root: string, dir: string, sha: string): Promi
  */
 export async function ignoredFilesOverwrittenBy(root: string, sha: string): Promise<string[]> {
   const ignored = (
-    await runGit(root, [
-      "ls-files",
-      "-z",
-      "--others",
-      "--ignored",
-      "--exclude-standard",
-      "--directory",
-    ])
+    await runGit(
+      root,
+      ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"],
+      { noHooks: true },
+    )
   )
     .split("\0")
     .filter(Boolean);
   if (ignored.length === 0) return [];
   const tracked = (
-    await runGit(root, ["ls-tree", "-r", "-z", "--name-only", "--end-of-options", sha])
+    await runGit(root, ["ls-tree", "-r", "-z", "--name-only", "--end-of-options", sha], {
+      noHooks: true,
+    })
   )
     .split("\0")
     .filter(Boolean);

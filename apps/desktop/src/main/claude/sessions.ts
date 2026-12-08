@@ -14,7 +14,7 @@ import { runTurn, type TurnRunner, turnEnd } from "./turn.ts";
 
 // The service's public interface: these were all declared in this file before the split.
 export { approvalText } from "./permissions.ts";
-export { REVIEW_SANDBOX, reviewEnv } from "./reviewOptions.ts";
+export { reviewEnv, reviewSandbox } from "./reviewOptions.ts";
 export type {
   ClaudeQuery,
   RunQuery,
