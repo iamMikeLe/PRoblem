@@ -11,6 +11,7 @@ import {
   resolveBranchHead,
   resolveCommit,
 } from "../git/refs.ts";
+import type { GitRepo } from "../git/repo.ts";
 
 /** What to check out, resolved from the user's input. */
 export interface ResolvedHead {
@@ -27,7 +28,7 @@ export type Unattended = { unattended?: boolean };
 
 export async function resolvePullRequest(
   gh: GhClient,
-  root: string,
+  root: GitRepo,
   url: string,
   options: Unattended = {},
 ): Promise<ResolvedHead> {
@@ -63,7 +64,7 @@ export async function resolvePullRequest(
 }
 
 export async function resolveBranch(
-  root: string,
+  root: GitRepo,
   branch: string,
   options: Unattended = {},
 ): Promise<ResolvedHead> {
@@ -84,7 +85,7 @@ export async function resolveBranch(
 export function resolveLatest(
   gh: GhClient,
   review: Review,
-  root: string,
+  root: GitRepo,
   options: Unattended = {},
 ): Promise<ResolvedHead> {
   return review.source.kind === "pull-request"

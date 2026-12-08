@@ -86,6 +86,7 @@ export function stubBridge(initial: Project[] = [], reviews: Review[] = []): Stu
 
   async function handle(channel: IpcChannel, raw: unknown): Promise<IpcResult<unknown>> {
     state.calls.push({ channel, input: raw });
+    await state.holds?.[channel];
     return handlers[channel](ctx, raw);
   }
 

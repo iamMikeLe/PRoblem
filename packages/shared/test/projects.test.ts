@@ -14,6 +14,7 @@ const project = {
   path: "/repos/payments-api",
   reviewPrompt: DEFAULT_REVIEW_PROMPT,
   changeFilters: DEFAULT_CHANGE_FILTERS,
+  gitQuarantined: false,
   createdAt: "2026-11-17T10:00:00.000Z",
   updatedAt: "2026-11-17T10:00:00.000Z",
 };
@@ -56,5 +57,28 @@ describe("project contracts", () => {
 
   it("ships a default prompt that passes its own validation", () => {
     expect(ReviewPromptSchema.safeParse(DEFAULT_REVIEW_PROMPT).success).toBe(true);
+  });
+
+  it("carries the quarantine in the project and takes only a project id to lift it", () => {
+    const { input, output } = ipcContract["projects:trustGit"];
+    expect(input.parse({ projectId: "p1" })).toEqual({ projectId: "p1" });
+    expect(input.safeParse({}).success).toBe(false);
+    expect(input.safeParse({ projectId: "p1", path: "/x" }).success).toBe(false);
+    expect(output.parse({ ...project, gitQuarantined: true }).gitQuarantined).toBe(true);
+    expect(output.safeParse({ ...project, gitQuarantined: undefined }).success).toBe(false);
+  });
+
+  it("answers a trust preview with the recorded and the found git dirs, or a problem", () => {
+    const { input, output } = ipcContract["projects:trustPreview"];
+    expect(input.parse({ projectId: "p1" })).toEqual({ projectId: "p1" });
+    const dirs = { gitDir: "/r/.git", commonDir: "/r/.git" };
+    expect(output.parse({ recorded: dirs, found: dirs, problem: null }).found).toEqual(dirs);
+    expect(output.parse({ recorded: null, found: null, problem: "Close it first" }).problem).toBe(
+      "Close it first",
+    );
+    expect(output.safeParse({ recorded: dirs, found: dirs }).success).toBe(false);
+    expect(
+      output.safeParse({ recorded: { gitDir: "/x" }, found: null, problem: null }).success,
+    ).toBe(false);
   });
 });

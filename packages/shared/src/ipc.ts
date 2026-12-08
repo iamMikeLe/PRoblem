@@ -34,6 +34,8 @@ export {
   ProjectNameSchema,
   REVIEW_PROMPT_MAX,
   ReviewPromptSchema,
+  type TrustPreview,
+  TrustPreviewSchema,
   type UpdateProjectRequest,
   UpdateProjectRequestSchema,
 } from "./ipc/projects.ts";

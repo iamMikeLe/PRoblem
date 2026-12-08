@@ -104,7 +104,7 @@ describe("a review folder whose .git was rewritten", () => {
       const { review } = await redirectedWorktree();
       const changes = createChangesService({
         review: (id) => h.reviews.get(id),
-        guard: (id) => h.reviews.assertFolderSafe(id),
+        repo: (id) => h.reviews.repo(id),
       });
       expect(await failureCode(() => h.reviews.checkUpdate(review.id))).toBe("checkout_failed");
       expect(await failureCode(() => changes.files(review.id))).toBe("checkout_failed");
@@ -121,7 +121,9 @@ describe("a review folder whose .git was rewritten", () => {
       mkdirSync(join(review.workdir, "sub"));
       writeFileSync(join(review.workdir, "sub", ".GIT"), "gitdir: x\n");
       // The cheap checks (update check, Changes tab) do not walk the folder.
-      await expect(h.reviews.assertFolderSafe(review.id)).resolves.toBeUndefined();
+      await expect(h.reviews.repo(review.id)).resolves.toMatchObject({
+        workTree: review.workdir,
+      });
       expect(await failureCode(() => h.reviews.refresh(review.id))).toBe("checkout_failed");
       rmSync(join(review.workdir, "sub"), { recursive: true });
       await expect(h.reviews.refresh(review.id)).resolves.toMatchObject({ id: review.id });
@@ -168,14 +170,14 @@ describe("a review folder whose .git was rewritten", () => {
         "[core]\n\tsparseCheckout = true\n",
       );
       const review = await h.reviews.create(h.request({ isolated: false }));
-      await expect(h.reviews.assertFolderSafe(review.id)).resolves.toBeUndefined();
+      await expect(h.reviews.repo(review.id)).resolves.toMatchObject({
+        workTree: review.workdir,
+      });
       appendFileSync(
         join(h.fx.repo, ".git", "config.worktree"),
         `[core]\n\tfsmonitor = ${fsmonitor}\n`,
       );
-      expect(await failureCode(() => h.reviews.assertFolderSafe(review.id))).toBe(
-        "checkout_failed",
-      );
+      expect(await failureCode(() => h.reviews.repo(review.id))).toBe("checkout_failed");
     });
 
     it("is refused when it appears during an in-place review", async () => {
@@ -206,7 +208,7 @@ describe("a review folder whose .git was rewritten", () => {
     cpSync(join(h.fx.repo, ".git"), real, { recursive: true });
     rmSync(join(h.fx.repo, ".git"), { recursive: true });
     symlinkSync(real, join(h.fx.repo, ".git"));
-    await expect(h.reviews.assertFolderSafe(review.id)).rejects.toThrow(/symbolic link/);
+    await expect(h.reviews.repo(review.id)).rejects.toThrow(/symbolic link/);
   });
 
   it("refuses to link a pull request through a rewritten project folder", async () => {

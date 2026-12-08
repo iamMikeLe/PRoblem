@@ -132,6 +132,12 @@ Single user, local machine, untrusted input (PR contents):
 - No shell strings: every `git`/`gh` call is an argument array; user input never reaches git as
   an option (ADR 0009).
 - Checkouts of review code run with all git hooks disabled (ADR 0009).
+- PRoblem's git runs on the git dirs recorded when a project is added and a review starts
+  (`--git-dir`, `--work-tree`, `GIT_COMMON_DIR`), never on a `.git` pointer a review could have
+  rewritten; the pointer checks and the sandbox's `.git` deny are the second and third line. A
+  project is paused until the user trusts its git again in the project's settings when an in-place
+  review's close finds its `.git` changed (config, hooks, pointers) or when the folder no longer
+  matches its record; a folder that is not there is only unavailable, not paused (ADR 0021, 0016).
 - Writing to a git host needs an explicit click per review.
 
 ## Decisions
@@ -156,3 +162,5 @@ Single user, local machine, untrusted input (PR contents):
 | [0016](adr/0016-allow-all-commands.md) | "Allow all commands" for one review: any Bash command, still in the sandbox; survives fix-mode edits |
 | [0017](adr/0017-editable-post-text.md) | The user edits each finding's text (Write / Preview) before posting; main posts exactly that text |
 | [0018](adr/0018-diff-highlighting-and-file-icons.md) | Diff highlighting with lowlight (lazy grammars, React elements), Material file icons, bundled JetBrains Mono; one file of syntax colors |
+| [0020](adr/0020-auto-update.md) | Auto-update with electron-updater and GitHub Releases |
+| [0021](adr/0021-git-runs-on-recorded-git-dirs.md) | Git runs on git dirs recorded when a project is added or a review starts; the pointer checks are a safety net |

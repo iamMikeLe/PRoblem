@@ -1,6 +1,7 @@
 import type { ChangedFile, ChangeSet, FileDiff, Review } from "@problem/shared";
 import { AppFailure } from "../errors.ts";
 import { changedFiles, fileDiff } from "../git/diff.ts";
+import type { GitRepo } from "../git/repo.ts";
 
 export interface ChangesService {
   files(reviewId: string): Promise<ChangeSet>;
@@ -14,8 +15,8 @@ export interface ChangesService {
  */
 export function createChangesService(deps: {
   review: (id: string) => Review;
-  /** Refuses when the review's folder has a rewritten `.git` (issue #47). */
-  guard: (id: string) => Promise<void>;
+  /** Where git runs in the review's folder; refuses when its `.git` was rewritten (issue #47). */
+  repo: (id: string) => Promise<GitRepo>;
 }): ChangesService {
   const range = (review: Review) => ({
     from: review.mergeBaseSha ?? review.baseSha,
@@ -25,11 +26,11 @@ export function createChangesService(deps: {
   // Two commits always have the same changes: keep the latest lists (rename detection is slow
   // on large pull requests, and every file click needs the list).
   const cache = new Map<string, Promise<ChangedFile[]>>();
-  function list(workdir: string, from: string, to: string): Promise<ChangedFile[]> {
+  function list(repo: GitRepo, from: string, to: string): Promise<ChangedFile[]> {
     const key = `${from}..${to}`;
     let pending = cache.get(key);
     if (!pending) {
-      pending = changedFiles(workdir, from, to);
+      pending = changedFiles(repo, from, to);
       pending.catch(() => cache.delete(key));
       cache.set(key, pending);
       if (cache.size > 20) cache.delete(cache.keys().next().value ?? key);
@@ -39,22 +40,22 @@ export function createChangesService(deps: {
 
   async function files(reviewId: string): Promise<ChangeSet> {
     const review = deps.review(reviewId);
-    await deps.guard(reviewId);
+    const repo = await deps.repo(reviewId);
     const { from, to } = range(review);
-    return { fromSha: from, toSha: to, files: await list(review.workdir, from, to) };
+    return { fromSha: from, toSha: to, files: await list(repo, from, to) };
   }
 
   return {
     files,
     async file(reviewId, path) {
       const review = deps.review(reviewId);
-      await deps.guard(reviewId);
+      const repo = await deps.repo(reviewId);
       const { from, to } = range(review);
       // Only paths git itself listed reach the next git call.
-      const file = (await list(review.workdir, from, to)).find((f) => f.path === path);
+      const file = (await list(repo, from, to)).find((f) => f.path === path);
       if (!file)
         throw new AppFailure("file_not_in_changes", `${path} is not changed in this review`);
-      return fileDiff(review.workdir, from, to, file);
+      return fileDiff(repo, from, to, file);
     },
   };
 }

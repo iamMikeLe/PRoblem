@@ -175,7 +175,7 @@ describe("checking for new commits and refreshing a review", () => {
     // The Changes view now covers the new commits.
     const changes = createChangesService({
       review: (id) => reviews.get(id),
-      guard: (id) => reviews.assertFolderSafe(id),
+      repo: (id) => reviews.repo(id),
     });
     expect((await changes.files(review.id)).files.map((f) => f.path).sort()).toEqual([
       "b.txt",
@@ -204,7 +204,7 @@ describe("checking for new commits and refreshing a review", () => {
     const review = await start("feature");
     const changes = createChangesService({
       review: (id) => reviews.get(id),
-      guard: (id) => reviews.assertFolderSafe(id),
+      repo: (id) => reviews.repo(id),
     });
     expect((await changes.file(review.id, "b.txt")).hunks).toHaveLength(1);
     await expect(changes.file(review.id, "a.txt")).rejects.toBeInstanceOf(AppFailure);

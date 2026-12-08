@@ -28,6 +28,7 @@ import {
   type SendMessageRequest,
   type SetVerdictRequest,
   type StoredEntry,
+  type TrustPreview,
   type UpdateCheck,
   type UpdateInfo,
   type UpdateProjectRequest,
@@ -76,6 +77,9 @@ export const api = {
       await call("projects:remove", { id });
     },
     branches: (id: string): Promise<string[]> => call("projects:branches", { id }),
+    trustGit: (projectId: string): Promise<Project> => call("projects:trustGit", { projectId }),
+    trustPreview: (projectId: string): Promise<TrustPreview> =>
+      call("projects:trustPreview", { projectId }),
   },
   reviews: {
     list: (): Promise<Review[]> => call("reviews:list", undefined),

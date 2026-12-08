@@ -1,20 +1,26 @@
+import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   linkSync,
   mkdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  assertDirsMatchFolder,
   assertNoNestedGit,
   assertPlainProjectFolder,
   assertWorktreePointer,
+  gitFilesFingerprint,
   worktreeConfigFingerprint,
 } from "../../../src/main/git/pointer.ts";
+import { readGitDirs } from "../../../src/main/git/repo.ts";
 import { git, initRepo, makeTempDir } from "../gitFixture.ts";
 
 describe("git pointer checks", () => {
@@ -22,6 +28,8 @@ describe("git pointer checks", () => {
   let cleanup: () => Promise<void>;
   let repo: string;
   let wt: string;
+  /** The git dir git made for `wt`: what PRoblem records when the review starts. */
+  let recorded: string;
 
   beforeEach(async () => {
     ({ dir, cleanup } = await makeTempDir());
@@ -30,12 +38,13 @@ describe("git pointer checks", () => {
     initRepo(repo);
     wt = join(dir, "wt");
     git(repo, "worktree", "add", "--detach", "--quiet", wt, "HEAD");
+    recorded = realpathSync(join(repo, ".git", "worktrees", "wt"));
   });
   afterEach(async () => cleanup());
 
   it("accepts a normal repository and a worktree git made", async () => {
     assertPlainProjectFolder(repo);
-    await expect(assertWorktreePointer(repo, wt)).resolves.toBeUndefined();
+    expect(() => assertWorktreePointer(wt, recorded)).not.toThrow();
     // A project folder that is itself a linked worktree is fine too.
     assertPlainProjectFolder(wt);
   });
@@ -45,17 +54,17 @@ describe("git pointer checks", () => {
     expect(() => assertPlainProjectFolder(repo)).toThrow(/commondir/);
   });
 
-  it("refuses a worktree whose .git file points inside its own folder or is not a pointer", async () => {
+  it("refuses a worktree whose .git file points inside its own folder or is not a pointer", () => {
     mkdirSync(join(wt, "fx"));
     writeFileSync(join(wt, ".git"), "gitdir: fx\n");
-    await expect(assertWorktreePointer(repo, wt)).rejects.toMatchObject({
-      code: "checkout_failed",
-    });
+    expect(() => assertWorktreePointer(wt, recorded)).toThrow(
+      expect.objectContaining({ code: "checkout_failed" }),
+    );
     expect(() => assertPlainProjectFolder(wt)).toThrow(/inside/);
     writeFileSync(join(wt, ".git"), "garbage\n");
-    await expect(assertWorktreePointer(repo, wt)).rejects.toMatchObject({
-      code: "checkout_failed",
-    });
+    expect(() => assertWorktreePointer(wt, recorded)).toThrow(
+      expect.objectContaining({ code: "checkout_failed" }),
+    );
   });
 
   it("accepts a config.worktree that was there at the start, refuses one that changed or appeared", () => {
@@ -71,30 +80,56 @@ describe("git pointer checks", () => {
     expect(() => assertPlainProjectFolder(repo)).not.toThrow();
   });
 
-  it("refuses a folder without .git, where git would search the parent folders", async () => {
+  it("refuses a folder without .git, where git would search the parent folders", () => {
     rmSync(join(wt, ".git"));
-    await expect(assertWorktreePointer(repo, wt)).rejects.toMatchObject({
-      code: "checkout_failed",
-    });
+    expect(() => assertWorktreePointer(wt, recorded)).toThrow(
+      expect.objectContaining({ code: "checkout_failed" }),
+    );
     const bare = join(dir, "plain");
     mkdirSync(bare);
     expect(() => assertPlainProjectFolder(bare)).toThrow(/no \.git/);
   });
 
-  it("accepts only this worktree's own git dir, not another one under worktrees/", async () => {
+  it("accepts only this worktree's own git dir, not another one under worktrees/", () => {
     const other = join(dir, "wt2");
     git(repo, "worktree", "add", "--detach", "--quiet", other, "HEAD");
     writeFileSync(join(wt, ".git"), readFileSync(join(other, ".git")));
-    await expect(assertWorktreePointer(repo, wt)).rejects.toMatchObject({
-      code: "checkout_failed",
-    });
+    expect(() => assertWorktreePointer(wt, recorded)).toThrow(
+      expect.objectContaining({ code: "checkout_failed" }),
+    );
   });
 
-  it("refuses a .git file with another hard link", async () => {
+  it("refuses a .git file with another hard link", () => {
     linkSync(join(wt, ".git"), join(dir, "alias"));
-    await expect(assertWorktreePointer(repo, wt)).rejects.toMatchObject({
-      code: "checkout_failed",
-    });
+    expect(() => assertWorktreePointer(wt, recorded)).toThrow(
+      expect.objectContaining({ code: "checkout_failed" }),
+    );
+  });
+
+  it("accepts a project folder only while its .git leads to the recorded git dir", () => {
+    expect(() =>
+      assertPlainProjectFolder(repo, undefined, realpathSync(join(repo, ".git"))),
+    ).not.toThrow();
+    expect(() => assertPlainProjectFolder(repo, undefined, recorded)).toThrow(/trusted with/);
+    // A linked worktree used as the project: its .git file must keep pointing at its own dir.
+    expect(() => assertPlainProjectFolder(wt, undefined, recorded)).not.toThrow();
+    mkdirSync(join(dir, "elsewhere"));
+    writeFileSync(join(wt, ".git"), `gitdir: ${join(dir, "elsewhere")}\n`);
+    expect(() => assertPlainProjectFolder(wt, undefined, recorded)).toThrow(/trusted with/);
+  });
+
+  it.each([
+    "sub/.git.",
+    "sub/.git ",
+    "sub/.Git./x",
+    "sub/git~1",
+    "a/GIT~2",
+    "sub/.git::$INDEX_ALLOCATION",
+  ])("finds a nested .git by its Windows name: %s", async (path) => {
+    const full = join(wt, path);
+    mkdirSync(join(full, ".."), { recursive: true });
+    writeFileSync(full, "x");
+    await expect(assertNoNestedGit(wt)).rejects.toThrow(/created/);
   });
 
   it("finds a nested .git in any case, but not at the top level or in node_modules", async () => {
@@ -125,5 +160,74 @@ describe("git pointer checks", () => {
     mkdirSync(linked);
     symlinkSync(join(repo, ".git"), join(linked, ".git"));
     expect(() => assertPlainProjectFolder(linked)).toThrow(/symbolic link/);
+  });
+
+  it("refuses a top-level folder that Windows reads as .git, and a .git below it", async () => {
+    for (const name of ["GIT~1", ".git.", ".git "]) {
+      const alias = join(dir, `top-${name.length}`);
+      mkdirSync(join(alias, name), { recursive: true });
+      mkdirSync(join(alias, name, "x"), { recursive: true });
+      writeFileSync(join(alias, name, "x", ".git"), "x");
+      await expect(assertNoNestedGit(alias)).rejects.toThrow(/created/);
+    }
+    // Its own .git (any case) at the top level is still expected.
+    mkdirSync(join(dir, "own"));
+    writeFileSync(join(dir, "own", ".GIT"), "gitdir: x\n");
+    await expect(assertNoNestedGit(join(dir, "own"))).resolves.toBeUndefined();
+  });
+
+  it("compares a project whose .git file points elsewhere with the recorded git dir", () => {
+    const other = join(dir, "wt2");
+    git(repo, "worktree", "add", "--detach", "--quiet", other, "HEAD");
+    const theirs = realpathSync(join(repo, ".git", "worktrees", "wt2"));
+    writeFileSync(join(wt, ".git"), `gitdir: ${theirs}\n`);
+    expect(() => assertPlainProjectFolder(wt, undefined, recorded)).toThrow(/trusted with/);
+    const copy = join(dir, "copy");
+    cpSync(recorded, copy, { recursive: true });
+    writeFileSync(join(wt, ".git"), `gitdir: ${copy}\n`);
+    expect(() => assertPlainProjectFolder(wt, undefined, recorded)).toThrow(/trusted with/);
+  });
+
+  it("accepts a .git file with a relative path, and a submodule's or separate git dir", () => {
+    writeFileSync(join(wt, ".git"), `gitdir: ${relative(wt, recorded)}\n`);
+    expect(() => assertPlainProjectFolder(wt, undefined, recorded)).not.toThrow();
+    expect(() => assertPlainProjectFolder(wt)).not.toThrow();
+    // A separate git dir (as `git init --separate-git-dir` and submodules have): no registration.
+    const separate = join(dir, "separate-git");
+    git(dir, "init", "--quiet", "--separate-git-dir", separate, join(dir, "sep"));
+    expect(() =>
+      assertPlainProjectFolder(join(dir, "sep"), undefined, realpathSync(separate)),
+    ).not.toThrow();
+  });
+
+  it("finds a .git file's commondir, which git must report too", async () => {
+    const dirs = await readGitDirs(wt);
+    expect(() => assertDirsMatchFolder(wt, dirs)).not.toThrow();
+    expect(() => assertDirsMatchFolder(wt, { ...dirs, commonDir: recorded })).toThrow(
+      /another repository/,
+    );
+    const plain = await readGitDirs(repo);
+    expect(() => assertDirsMatchFolder(repo, plain)).not.toThrow();
+  });
+
+  describe("files a review could replace with a FIFO (reading one would block)", () => {
+    const fifo = (path: string) => execFileSync("mkfifo", [path]);
+
+    it("a FIFO as config.worktree, config, info/attributes or the .git file is refused", () => {
+      fifo(join(repo, ".git", "config.worktree"));
+      expect(() => assertPlainProjectFolder(repo)).toThrow(/not a regular file/);
+      rmSync(join(repo, ".git", "config.worktree"));
+      mkdirSync(join(repo, ".git", "info"), { recursive: true });
+      fifo(join(repo, ".git", "info", "attributes"));
+      expect(() => gitFilesFingerprint(join(repo, ".git"))).toThrow(/not a regular file/);
+      rmSync(join(repo, ".git", "info", "attributes"));
+      rmSync(join(repo, ".git", "config"));
+      fifo(join(repo, ".git", "config"));
+      expect(() => gitFilesFingerprint(join(repo, ".git"))).toThrow(/not a regular file/);
+      rmSync(join(wt, ".git"));
+      fifo(join(wt, ".git"));
+      expect(() => assertPlainProjectFolder(wt)).toThrow(/not a regular file/);
+      expect(() => assertWorktreePointer(wt, recorded)).toThrow(/not a file/);
+    });
   });
 });

@@ -72,6 +72,8 @@ export function createHandlers({
       return null;
     },
     "projects:branches": ({ id }) => reviews.branches(id),
+    "projects:trustGit": ({ projectId }) => projects.trustGit(projectId),
+    "projects:trustPreview": ({ projectId }) => projects.trustPreview(projectId),
     "reviews:list": () => reviews.list(),
     "reviews:create": async (input) => {
       // The restart waits for this: the review's first turn must not start during the quit.

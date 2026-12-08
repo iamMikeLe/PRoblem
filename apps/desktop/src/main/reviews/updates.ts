@@ -1,7 +1,7 @@
 import type { UpdateCheck } from "@problem/shared";
 import { commitsBetween, isAncestor } from "../git/refs.ts";
 import { openRecord, projectOrFail, type ReviewContext } from "./context.ts";
-import { assertReviewFolderSafe } from "./guard.ts";
+import { projectGit, reviewGit } from "./guard.ts";
 import type { CheckoutQueue } from "./queue.ts";
 import { getReviewRecord } from "./repository.ts";
 import { resolveLatest, type Unattended } from "./resolve.ts";
@@ -15,9 +15,12 @@ export async function checkUpdate(
   options: Unattended = {},
 ): Promise<UpdateCheck> {
   const { db, gh, activity } = ctx;
-  const { review } = openRecord(db, id);
-  const root = projectOrFail(db, review.projectId).path;
-  await assertReviewFolderSafe(root, review);
+  const record = openRecord(db, id);
+  const { review } = record;
+  const project = projectOrFail(db, review.projectId);
+  // The review's own folder is not used here, but it must not have been rewritten either.
+  await reviewGit(db, project, record);
+  const root = await projectGit(db, project);
   const latest = await resolveLatest(gh, review, root, options);
   if (latest.headSha === review.headSha) {
     return {

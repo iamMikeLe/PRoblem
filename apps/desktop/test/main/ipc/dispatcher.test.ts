@@ -9,6 +9,7 @@ const project: Project = {
   path: "/repos/payments-api",
   reviewPrompt: "Review it.",
   changeFilters: DEFAULT_CHANGE_FILTERS,
+  gitQuarantined: false,
   createdAt: "2026-11-17T10:00:00.000Z",
   updatedAt: "2026-11-17T10:00:00.000Z",
 };
@@ -21,6 +22,8 @@ function handlers(overrides: Partial<IpcHandlers> = {}): IpcHandlers {
     "projects:update": () => project,
     "projects:remove": () => null,
     "projects:branches": () => [],
+    "projects:trustGit": () => project,
+    "projects:trustPreview": () => ({ recorded: null, found: null, problem: null }),
     "reviews:list": () => [],
     "reviews:create": () => {
       throw new Error("not used");

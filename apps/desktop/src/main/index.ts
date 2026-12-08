@@ -108,10 +108,13 @@ async function start(): Promise<void> {
     gh,
     log,
   });
+  // Before any session resumes or background check runs: record what the projects' and open
+  // reviews' `.git` look like now, for those that predate the record (ADR 0021).
+  await reviews.recordGitBaselines();
   const findings = createFindingsService({ db, broadcast, log });
   const changes = createChangesService({
     review: (id) => reviews.get(id),
-    guard: (id) => reviews.assertFolderSafe(id),
+    repo: (id) => reviews.repo(id),
   });
   const github = createGitHubService({
     db,

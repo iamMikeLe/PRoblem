@@ -1,5 +1,6 @@
 import { lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isDotGitName } from "../git/dotGit.ts";
 
 /**
  * Resolves symlinks of the deepest part of `path` that exists, then appends the rest. A file that
@@ -33,7 +34,7 @@ function lstatOrUndefined(path: string) {
 
 /**
  * Whether `path` (absolute, or relative to `workdir`) stays inside `workdir` once resolved, and
- * outside any `.git` folder (an in-place review's `.git/config` may hold credentials in remote
+ * outside any `.git` folder, under any name Windows treats as `.git` (an in-place review's `.git/config` may hold credentials in remote
  * URLs, and a file in `.git/hooks` would run on the next git command).
  */
 export function isInside(workdir: string, path: string): boolean {
@@ -44,7 +45,7 @@ export function isInside(workdir: string, path: string): boolean {
   const rel = relative(root, target);
   if (rel === "") return true;
   if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return !rel.split(/[\\/]/).some((part) => part.toLowerCase() === ".git");
+  return !rel.split(/[\\/]/).some(isDotGitName);
 }
 
 /** A glob pattern must be relative and must not climb out of its folder. */

@@ -2,6 +2,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Review } from "@problem/shared";
 import { AppFailure, type Logger } from "../errors.ts";
 import { resolveCommit } from "../git/refs.ts";
+import type { GitRepo } from "../git/repo.ts";
 import {
   checkout,
   currentBranch,
@@ -16,7 +17,7 @@ import { findOpenInPlaceReview } from "./repository.ts";
 export async function checkOutInPlace(
   db: DatabaseSync,
   projectId: string,
-  root: string,
+  repo: GitRepo,
   sha: string,
 ): Promise<string | null> {
   const busy = findOpenInPlaceReview(db, projectId);
@@ -26,13 +27,13 @@ export async function checkOutInPlace(
       `"${busy.title}" is already reviewed in the project folder. Close it, or use an isolated worktree.`,
     );
   }
-  if (await hasLocalChanges(root)) {
+  if (await hasLocalChanges(repo)) {
     throw new AppFailure(
       "local_changes",
       "The project folder has uncommitted changes. Commit or stash them, or use an isolated worktree.",
     );
   }
-  const atRisk = await ignoredFilesOverwrittenBy(root, sha);
+  const atRisk = await ignoredFilesOverwrittenBy(repo, sha);
   if (atRisk.length > 0) {
     const shown = atRisk.slice(0, 3).join(", ") + (atRisk.length > 3 ? ", …" : "");
     throw new AppFailure(
@@ -40,22 +41,22 @@ export async function checkOutInPlace(
       `Checking out this review would overwrite ignored files in the project folder (${shown}). Use an isolated worktree.`,
     );
   }
-  const restore = (await currentBranch(root)) ?? null;
-  await checkout(root, { sha });
+  const restore = (await currentBranch(repo)) ?? null;
+  await checkout(repo, { sha });
   return restore;
 }
 
 /** Undoes a failed start. Call only inside the project's CheckoutQueue. */
 export async function undoCheckout(
   log: Logger,
-  root: string,
+  repo: GitRepo,
   isolated: boolean,
   workdir: string,
   restore: string | null,
 ) {
   try {
-    if (isolated) await removeWorktree(root, workdir);
-    else if (restore) await checkout(root, { branch: restore });
+    if (isolated) await removeWorktree(repo, workdir);
+    else if (restore) await checkout(repo, { branch: restore });
   } catch (error) {
     log.error("could not undo a failed review start", { workdir, error });
   }
@@ -68,19 +69,19 @@ export async function undoCheckout(
  * Call only inside the project's CheckoutQueue.
  */
 export async function restoreProjectFolder(
-  root: string,
+  repo: GitRepo,
   review: Review,
   restoreBranch: string | null,
 ) {
-  const head = await resolveCommit(root, "HEAD");
-  const untouched = (await currentBranch(root)) === undefined && head === review.headSha;
+  const head = await resolveCommit(repo, "HEAD");
+  const untouched = (await currentBranch(repo)) === undefined && head === review.headSha;
   if (!untouched)
     return "The project folder has moved on since the review started, so it was left as it is.";
   if (!restoreBranch)
     return `The project folder stays at ${shortSha(review.headSha)} (it was not on a branch before).`;
-  if (await hasLocalChanges(root)) {
+  if (await hasLocalChanges(repo)) {
     return `The project folder has uncommitted changes, so it stays at ${shortSha(review.headSha)}. Switch back to ${restoreBranch} yourself.`;
   }
-  await checkout(root, { branch: restoreBranch });
+  await checkout(repo, { branch: restoreBranch });
   return `Switched the project folder back to ${restoreBranch}.`;
 }

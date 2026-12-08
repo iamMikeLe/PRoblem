@@ -34,15 +34,26 @@ describe("the gate and the worktree's .git pointer", () => {
     expect(readFileSync(join(worktree, ".git"), "utf8")).toMatch(/^gitdir: /);
   });
 
-  it.each([".git", "./.git", "sub/../.git", ".git/config", ".GIT/config", ".git/hooks/pre-commit"])(
-    "refuses Edit and Write of %s, even in fix mode",
-    (path) => {
-      for (const tool of ["Edit", "Write"]) {
-        expect(decide(tool, { file_path: path }, true).kind).toBe("deny");
-        expect(decide(tool, { file_path: join(worktree, path) }, true).kind).toBe("deny");
-      }
-    },
-  );
+  it.each([
+    ".git",
+    "./.git",
+    "sub/../.git",
+    ".git/config",
+    ".GIT/config",
+    ".git/hooks/pre-commit",
+    // What Windows resolves to `.git` (core.protectNTFS): trailing dot or space, 8.3 name, stream.
+    ".git.",
+    ".git ",
+    "GIT~1",
+    "git~2/config",
+    ".git::$INDEX_ALLOCATION/config",
+    "sub/.Git./x",
+  ])("refuses Edit and Write of %s, even in fix mode", (path) => {
+    for (const tool of ["Edit", "Write"]) {
+      expect(decide(tool, { file_path: path }, true).kind).toBe("deny");
+      expect(decide(tool, { file_path: join(worktree, path) }, true).kind).toBe("deny");
+    }
+  });
 
   it.each([
     "git diff --output=.git",
@@ -67,5 +78,14 @@ describe("the gate and the worktree's .git pointer", () => {
   it("refuses a sandbox for a folder with glob characters, so its .git deny cannot be missed", () => {
     expect(() => reviewSandbox(join(dir, "[client]", "app"))).toThrow(/cannot protect/);
     expect(() => reviewSandbox(worktree)).not.toThrow();
+  });
+
+  it("refuses to run Bash where the sandbox is unavailable (Windows), instead of running unsandboxed", () => {
+    // Windows names for `.git` (`.git.`, `GIT~1`) are not added to `denyWrite`: there the sandbox
+    // does not exist, so Claude Code refuses Bash. This keeps it that way (ADR 0021).
+    const sandbox = reviewSandbox(worktree);
+    expect(sandbox.enabled).toBe(true);
+    expect(sandbox.failIfUnavailable).toBe(true);
+    expect(sandbox.allowUnsandboxedCommands).toBe(false);
   });
 });

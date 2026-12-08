@@ -1,24 +1,19 @@
-import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, realpathSync } from "node:fs";
 import { opendir } from "node:fs/promises";
-import { basename, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { AppFailure } from "../errors.ts";
-import { runGit } from "./repo.ts";
+import { assertOwnAdminDir } from "./adminDir.ts";
+import { isDotGitName } from "./dotGit.ts";
+import { gitTreeFingerprint } from "./gitTree.ts";
+import { exists, fileHash, followPointer, readRegular, refuse } from "./safeRead.ts";
 
 /**
  * Checks of `.git` before PRoblem runs git in a folder Claude could write to (issue #47). An
  * approved command can overwrite the worktree's `.git` file, or write `.git/commondir`, and git
  * then reads its config from a folder the review controls: a `filter.*.smudge` or `fsmonitor`
  * there is a program that runs outside the sandbox. The review sandbox denies these writes
- * (`reviewSandbox`); these checks are the second line.
+ * (`reviewSandbox`); these checks are the second line, behind the recorded git dirs (ADR 0021).
  */
-
-function refuse(what: string): never {
-  throw new AppFailure(
-    "checkout_failed",
-    `Refusing to run git in this folder: ${what}. Something changed its .git; close the review.`,
-  );
-}
 
 function isInside(parent: string, path: string): boolean {
   const rel = relative(parent, path);
@@ -27,23 +22,10 @@ function isInside(parent: string, path: string): boolean {
 
 /** The folder a `.git` file points at (`gitdir: <path>`), as a real path. */
 function pointerTarget(folder: string, file: string): string {
-  const match = /^gitdir: (.+?)\r?\n?$/.exec(readFileSync(file, "utf8"));
+  const match = /^gitdir: (.+?)\r?\n?$/.exec(readRegular(file, "its .git file").toString("utf8"));
   if (!match?.[1]) return refuse("its .git file is not a gitdir pointer");
-  try {
-    return realpathSync(resolve(folder, match[1]));
-  } catch {
-    return refuse("its .git file points at a folder that does not exist");
-  }
+  return followPointer(folder, match[1]);
 }
-
-const exists = (path: string): boolean => {
-  try {
-    lstatSync(path);
-    return true;
-  } catch {
-    return false;
-  }
-};
 
 /**
  * What a project folder's `.git/config.worktree` looked like when a review started: a hash of its
@@ -54,57 +36,154 @@ export function worktreeConfigFingerprint(folder: string): string | undefined {
   const dotGit = join(folder, ".git");
   try {
     if (!lstatSync(dotGit).isDirectory()) return undefined;
-    const file = join(dotGit, "config.worktree");
-    if (!exists(file)) return "absent";
-    return createHash("sha256").update(readFileSync(file)).digest("hex");
   } catch {
     return undefined;
+  }
+  return fileHash(join(dotGit, "config.worktree"), ".git/config.worktree");
+}
+
+/**
+ * Who a git dir is: its device and inode, so a `.git` renamed away and replaced by a copy (same
+ * path, other folder) is noticed. A symbolic link or a non-folder refuses.
+ */
+export function gitDirIdentity(gitDir: string): string {
+  const stat = lstatSync(gitDir, { bigint: true, throwIfNoEntry: false });
+  if (!stat?.isDirectory()) return refuse("its git dir is not a folder");
+  return `${stat.dev}:${stat.ino}`;
+}
+
+/**
+ * Every config-bearing file under the common dir, hashed (see `gitTreeFingerprint`), leaving out
+ * the registrations in `skip` (PRoblem's own isolated reviews).
+ */
+export function gitFilesFingerprint(commonDir: string, skip?: ReadonlySet<string>): string {
+  return gitTreeFingerprint(commonDir, skip);
+}
+
+/**
+ * The `config.worktree` of a worktree's own git dir (`<common>/worktrees/<name>`): hash or
+ * `"absent"`. It lies outside the review's folder, so it never changes legitimately.
+ */
+export function gitDirConfigWorktree(gitDir: string): string {
+  return fileHash(join(gitDir, "config.worktree"), "the worktree's config.worktree");
+}
+
+/** What a folder's `.git` leads to today: its own `.git` folder, or the target of its `.git` file. */
+function folderGitDir(folder: string): string {
+  const dotGit = join(folder, ".git");
+  const stat = lstatSync(dotGit, { throwIfNoEntry: false });
+  if (!stat) return refuse("it has no .git");
+  if (stat.isSymbolicLink()) return refuse("its .git is a symbolic link");
+  return stat.isDirectory() ? join(realpathSync(folder), ".git") : pointerTarget(folder, dotGit);
+}
+
+/**
+ * What git reported for a folder (`rev-parse`) must be what the checks saw: a `.git` folder is its
+ * own git dir and common dir; a `.git` file's target is the git dir.
+ */
+export function assertDirsMatchFolder(
+  folder: string,
+  dirs: { gitDir: string; commonDir: string },
+): void {
+  const leads = folderGitDir(folder);
+  const own = lstatSync(join(folder, ".git")).isDirectory();
+  // A linked worktree's git dir names its common dir in `commondir` (relative to itself).
+  const commonFile = join(leads, "commondir");
+  let common = leads;
+  if (!own && exists(commonFile)) {
+    common = followPointer(leads, readRegular(commonFile, "commondir").toString("utf8").trim());
+  }
+  if (dirs.gitDir !== leads || dirs.commonDir !== common) {
+    refuse("git found another repository than its .git leads to");
+  }
+}
+
+/** The recorded identity of an in-place review's git dir and config files, when it has one. */
+export function assertRecordedIdentity(
+  record: {
+    gitDir: string;
+    commonDir: string;
+    ident?: string | null;
+    files?: string | null;
+  },
+  skip?: ReadonlySet<string>,
+): void {
+  if (record.ident && gitDirIdentity(record.gitDir) !== record.ident) {
+    refuse("its git dir was replaced");
+  }
+  if (record.files && gitFilesFingerprint(record.commonDir, skip) !== record.files) {
+    refuse("a config or attributes file in the repository's git dir changed");
   }
 }
 
 /**
  * A project folder (where reviews run in place, and where git fetches for every review). A normal
  * repository has a `.git` folder without `commondir`, and a `config.worktree` that is the same as
- * when the review started (`expectedWorktreeConfig`; without a record, e.g. after a restart, the
- * file is accepted). A folder that is itself a linked worktree has a `.git` file pointing outside.
+ * when the review started (`expectedWorktreeConfig`). A folder that is itself a linked worktree has
+ * a `.git` file pointing at its own registration in the repository, and a submodule or a
+ * `--separate-git-dir` repository one at its git dir. What a `.git` file may point at is not
+ * judged here: the folder is compared with the git dir recorded when the project was added
+ * (`expectedGitDir`), which must still be exactly where it leads.
  */
-export function assertPlainProjectFolder(folder: string, expectedWorktreeConfig?: string): void {
+export function assertPlainProjectFolder(
+  folder: string,
+  expectedWorktreeConfig?: string,
+  expectedGitDir?: string,
+): void {
   const dotGit = join(folder, ".git");
   // Without it git would search the parent folders for a repository.
   if (!exists(dotGit)) refuse("it has no .git");
   const stat = lstatSync(dotGit);
   if (stat.isSymbolicLink()) refuse("its .git is a symbolic link");
+  const real = realpathSync(folder);
   if (stat.isDirectory()) {
     if (exists(join(dotGit, "commondir"))) refuse(".git/commondir exists");
     const now = worktreeConfigFingerprint(folder);
     if (expectedWorktreeConfig !== undefined && now !== expectedWorktreeConfig) {
       refuse(".git/config.worktree changed");
     }
+    if (expectedGitDir !== undefined && join(real, ".git") !== expectedGitDir) {
+      refuse("its .git is not the one it was trusted with");
+    }
     return;
   }
-  if (isInside(realpathSync(folder), pointerTarget(folder, dotGit))) {
-    refuse("its .git file points inside the folder");
+  const target = pointerTarget(folder, dotGit);
+  if (isInside(real, target)) refuse("its .git file points inside the folder");
+  if (expectedGitDir !== undefined && target !== expectedGitDir) {
+    refuse("its .git file no longer points at the repository it was trusted with");
   }
 }
 
 /**
  * The worktree PRoblem made with `git worktree add`: its `.git` file must be a plain file that
- * points at exactly `<project's git dir>/worktrees/<folder name>`, which only git (outside the
- * sandbox) writes.
+ * points at exactly the git dir recorded when the review started. A safety net: PRoblem's git
+ * runs on the recorded dirs and never reads this file. Synchronous, no git call.
  */
-export async function assertWorktreePointer(root: string, workdir: string): Promise<void> {
+export function assertWorktreePointer(
+  workdir: string,
+  recordedGitDir: string,
+  recordedConfigWorktree?: string | null,
+  commonDir?: string,
+): void {
   const dotGit = join(workdir, ".git");
-  if (!exists(dotGit)) return refuse("it has no .git");
+  if (!exists(dotGit)) refuse("it has no .git");
   const stat = lstatSync(dotGit);
-  if (!stat.isFile()) return refuse("its .git is not a file");
+  if (!stat.isFile()) refuse("its .git is not a file");
   // A hard link would let a write elsewhere change this file.
-  if (stat.nlink > 1) return refuse("its .git file has other links");
-  const common = await runGit(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"], {
-    noHooks: true,
-  });
-  const expected = join(realpathSync(common), "worktrees", basename(workdir));
-  if (pointerTarget(workdir, dotGit) !== expected) {
+  if (stat.nlink > 1) refuse("its .git file has other links");
+  if (pointerTarget(workdir, dotGit) !== recordedGitDir) {
     refuse("its .git file no longer points at the project's repository");
+  }
+  if (recordedConfigWorktree && gitDirConfigWorktree(recordedGitDir) !== recordedConfigWorktree) {
+    refuse("its worktree's config.worktree changed");
+  }
+  // The registration in the repository's `.git` (which an in-place review could have written).
+  if (commonDir) {
+    assertOwnAdminDir(recordedGitDir, {
+      commonDir,
+      workdir,
+      worktreeConfig: recordedConfigWorktree ?? null,
+    });
   }
 }
 
@@ -122,11 +201,13 @@ export async function assertNoNestedGit(folder: string, limit = 250_000): Promis
     try {
       for await (const entry of await opendir(dir)) {
         if (++seen > limit) return refuse("it has too many entries to check for a nested .git");
-        const isGit = entry.name.toLowerCase() === ".git";
-        if (isGit && dir !== folder) {
+        // Only the folder's own `.git` is expected; `.git.`, `GIT~1` and the like are other
+        // folders here, and a `.git` is checked for below them too.
+        const own = dir === folder && entry.name.toLowerCase() === ".git";
+        if (isDotGitName(entry.name) && !own) {
           return refuse(`${relative(folder, join(dir, entry.name))} was created`);
         }
-        if (isGit || entry.name === "node_modules" || !entry.isDirectory()) continue;
+        if (own || entry.name === "node_modules" || !entry.isDirectory()) continue;
         pending.push(join(dir, entry.name));
       }
     } catch (error) {

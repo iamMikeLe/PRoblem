@@ -15,6 +15,12 @@ export const ProjectSchema = z.object({
   reviewPrompt: z.string(),
   /** What the Changes view hides for this project's reviews. */
   changeFilters: ChangeFiltersSchema,
+  /**
+   * PRoblem refuses to run git in the folder: an in-place review's close found its `.git` changed,
+   * or the folder no longer matches the git dirs recorded for the project (ADR 0021). A folder that
+   * is not there is not paused. Cleared by "Trust this project's git again" (`projects:trustGit`).
+   */
+  gitQuarantined: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });

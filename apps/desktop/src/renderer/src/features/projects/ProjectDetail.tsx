@@ -17,9 +17,10 @@ import {
 } from "@fluentui/react-components";
 import { DeleteRegular } from "@fluentui/react-icons";
 import type { Project } from "@problem/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useDeleteProject } from "./queries.ts";
 import { ReviewPromptEditor } from "./ReviewPromptEditor.tsx";
+import { TrustGitNotice } from "./TrustGitNotice.tsx";
 
 const useStyles = makeStyles({
   root: {
@@ -27,6 +28,8 @@ const useStyles = makeStyles({
     display: "grid",
     gridTemplateRows: "auto 1fr",
     minHeight: 0,
+    // Focused by code after "Trust git again"; not a control.
+    outlineStyle: "none",
     backgroundColor: tokens.colorNeutralBackground1,
   },
   header: {
@@ -65,6 +68,7 @@ export function ProjectDetail({ project, onRemoved }: Props) {
   const styles = useStyles();
   const remove = useDeleteProject();
   const [confirming, setConfirming] = useState(false);
+  const page = useRef<HTMLElement>(null);
 
   if (!project) {
     return (
@@ -84,7 +88,7 @@ export function ProjectDetail({ project, onRemoved }: Props) {
   };
 
   return (
-    <main className={styles.root} aria-label={`${project.name} settings`}>
+    <main ref={page} tabIndex={-1} className={styles.root} aria-label={`${project.name} settings`}>
       <div className={styles.header}>
         <div className={styles.titles}>
           <Subtitle1 as="h2" className={styles.ellipsis}>
@@ -106,6 +110,12 @@ export function ProjectDetail({ project, onRemoved }: Props) {
         </Button>
       </div>
       <div className={styles.body}>
+        <TrustGitNotice
+          key={`trust-${project.id}`}
+          project={project}
+          // The notice goes away: keep the keyboard where the page starts.
+          onTrusted={() => page.current?.focus()}
+        />
         <ReviewPromptEditor key={project.id} project={project} />
       </div>
       <Dialog
