@@ -135,21 +135,24 @@ describe("update service", () => {
     const { service, fire, updater } = setup();
     fire("update-downloaded", { version: "0.2.0" });
     let finish: () => void = () => {};
-    const creating = service.guardStart(() => new Promise<string>((r) => (finish = () => r("ok"))));
-    expect(() => service.install()).toThrow(/review is still running/);
+    const creating = service.guardWork(
+      "create",
+      () => new Promise<string>((r) => (finish = () => r("ok"))),
+    );
+    expect(() => service.install()).toThrow(/still being set up/);
     finish();
     await expect(creating).resolves.toBe("ok");
     service.install();
     expect(updater.quitAndInstall).toHaveBeenCalledOnce();
-    await expect(service.guardStart(async () => "x")).rejects.toThrow(/restarting/);
+    await expect(service.guardWork("create", async () => "x")).rejects.toThrow(/restarting/);
   });
 
   it("releases the guard when creating fails", async () => {
     const { service, fire } = setup();
     fire("update-downloaded", { version: "0.2.0" });
-    await expect(service.guardStart(async () => Promise.reject(new Error("boom")))).rejects.toThrow(
-      "boom",
-    );
+    await expect(
+      service.guardWork("create", async () => Promise.reject(new Error("boom"))),
+    ).rejects.toThrow("boom");
     expect(() => service.install()).not.toThrow();
   });
 
@@ -163,26 +166,43 @@ describe("update service", () => {
     expect(service.info().state).toEqual({ status: "error", message: "no quit" });
   });
 
-  it("gives up on a restart that never happens, and not after stop()", () => {
+  it("refuses an install while a refresh or close is running", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const running = service.guardWork(
+      "change",
+      () => new Promise<null>((r) => (finish = () => r(null))),
+    );
+    expect(() => service.install()).toThrow(/refreshed or closed/);
+    finish();
+    await running;
+    expect(() => service.install()).not.toThrow();
+  });
+
+  it("keeps refusing new turns after a slow restart, and says so", () => {
     vi.useFakeTimers();
     try {
       const first = setup();
       first.fire("update-downloaded", { version: "0.2.0" });
       first.service.install();
       vi.advanceTimersByTime(59_000);
-      expect(first.service.info().state.status).toBe("installing");
+      expect(first.service.info().state).toEqual({ status: "installing", version: "0.2.0" });
       vi.advanceTimersByTime(2_000);
       expect(first.service.info().state).toEqual({
-        status: "error",
-        message: "Restart did not happen",
+        status: "installing",
+        version: "0.2.0",
+        slow: true,
       });
+      expect(() => first.service.assertNotInstalling()).toThrow(AppFailure);
+      expect(() => first.service.install()).toThrow(AppFailure);
 
       const second = setup();
       second.fire("update-downloaded", { version: "0.2.0" });
       second.service.install();
       second.service.stop();
       vi.advanceTimersByTime(120_000);
-      expect(second.service.info().state.status).toBe("installing");
+      expect(second.service.info().state).toEqual({ status: "installing", version: "0.2.0" });
     } finally {
       vi.useRealTimers();
     }

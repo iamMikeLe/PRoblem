@@ -29,6 +29,44 @@ function restartingHandlers() {
   return { handlers: createHandlers(deps), never };
 }
 
+describe("handlers while a refresh is running", () => {
+  it("holds the restart back until the refresh has finished", async () => {
+    let finish: () => void = () => {};
+    const withoutTurns = vi.fn(
+      (_id: string, task: () => unknown) =>
+        new Promise((resolve) => {
+          finish = () => resolve(task());
+        }),
+    );
+    const listeners = new Map<string, (payload?: { version: string }) => void>();
+    const updates = createUpdateService({
+      updater: {
+        autoInstallOnAppQuit: true,
+        allowDowngrade: true,
+        on: (event, listener) => void listeners.set(event, listener),
+        checkForUpdates: async () => null,
+        quitAndInstall: () => {},
+      },
+      broadcast: () => {},
+      log: silentLogger,
+      version: "0.1.0",
+      enabled: true,
+    });
+    listeners.get("update-downloaded")?.({ version: "0.2.0" });
+    const deps = {
+      updates,
+      reviews: { refresh: async () => null },
+      sessions: { withoutTurns },
+      log: silentLogger,
+    } as unknown as HandlerDeps;
+    const refreshing = createHandlers(deps)["reviews:refresh"]({ id: "r1" });
+    expect(() => updates.install()).toThrow(AppFailure);
+    finish();
+    await refreshing;
+    expect(() => updates.install()).not.toThrow();
+  });
+});
+
 describe("handlers while the app restarts to update", () => {
   it.each([
     ["reviews:create", { projectId: "p1", kind: "branch", branch: "main" }],

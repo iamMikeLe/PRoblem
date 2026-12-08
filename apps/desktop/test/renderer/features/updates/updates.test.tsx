@@ -81,6 +81,33 @@ describe("Updates", () => {
     expect((await screen.findByRole("alert")).getAttribute("tabindex")).toBe("0");
   });
 
+  it("shows a slow restart and what to do", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    act(() =>
+      api.emit({
+        type: "app.update",
+        state: { status: "installing", version: "0.2.0", slow: true },
+      }),
+    );
+    expect(
+      await screen.findByText(/Restart is taking long; quit PRoblem to finish updating/),
+    ).toBeTruthy();
+  });
+
+  it("drops an old install error when the update state changes", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    api.installError = { code: "review_busy", message: "A review is still running." };
+    renderApp();
+    await screen.findByRole("button", { name: /Keyboard shortcuts/ });
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    fireEvent.click(await screen.findByRole("button", { name: /Update ready – restart/ }));
+    await screen.findByRole("alert");
+    act(() => api.emit({ type: "app.update", state: { status: "idle" } }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("does not say the app is up to date next to a later error", async () => {
     const api = stubBridge([makeProject("p1", "payments-api")]);
     renderApp();
@@ -91,5 +118,20 @@ describe("Updates", () => {
     act(() => api.emit({ type: "app.update", state: { status: "error", message: "offline" } }));
     expect(await screen.findByText(/Could not update: offline/)).toBeTruthy();
     expect(screen.queryByText("You are up to date.")).toBeNull();
+
+    act(() => api.emit({ type: "app.update", state: { status: "idle" } }));
+    await waitFor(() => expect(screen.queryByText(/Could not update/)).toBeNull());
+    expect(screen.queryByText("You are up to date.")).toBeNull();
+  });
+
+  it("uses the same dash and ellipsis as the button in Settings", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api")]);
+    renderApp();
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    await screen.findByText(/Version 0\.1\.0/);
+    act(() => api.emit({ type: "app.update", state: { status: "checking" } }));
+    expect(await screen.findByText("Checking for updates…")).toBeTruthy();
+    act(() => api.emit({ type: "app.update", state: { status: "downloaded", version: "0.2.0" } }));
+    expect(await screen.findByText(/"Update ready – restart"/)).toBeTruthy();
   });
 });
