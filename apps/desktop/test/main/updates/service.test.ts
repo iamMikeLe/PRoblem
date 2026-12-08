@@ -180,6 +180,20 @@ describe("update service", () => {
     expect(() => service.install()).not.toThrow();
   });
 
+  it("says a post is in flight when it holds the restart back", async () => {
+    const { service, fire } = setup();
+    fire("update-downloaded", { version: "0.2.0" });
+    let finish: () => void = () => {};
+    const posting = service.guardWork(
+      "post",
+      () => new Promise<null>((r) => (finish = () => r(null))),
+    );
+    expect(() => service.install()).toThrow(/posted to GitHub/);
+    finish();
+    await posting;
+    expect(() => service.install()).not.toThrow();
+  });
+
   it("keeps refusing new turns after a slow restart, and says so", () => {
     vi.useFakeTimers();
     try {

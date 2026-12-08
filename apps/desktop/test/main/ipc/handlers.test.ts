@@ -89,7 +89,7 @@ describe("handlers while a post is in flight", () => {
     listeners.get("update-downloaded")?.({ version: "0.2.0" });
     const deps = { updates, github: { post }, log: silentLogger } as unknown as HandlerDeps;
     const posting = createHandlers(deps)["github:post"]({ id: "r1" } as never);
-    expect(() => updates.install()).toThrow(AppFailure);
+    expect(() => updates.install()).toThrow(/posted to GitHub/);
     finish();
     await posting;
     expect(() => updates.install()).not.toThrow();

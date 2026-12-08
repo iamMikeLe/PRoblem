@@ -92,8 +92,11 @@ describe("Updates", () => {
       }),
     );
     const status = await screen.findByText("Restart is slow");
-    expect(status.getAttribute("role")).toBe("status");
     expect(status.getAttribute("tabindex")).toBe("0");
+    // The always-mounted live region carries the announcement.
+    expect((await screen.findAllByRole("status")).map((e) => e.textContent)).toContain(
+      "Restart is taking long; quit PRoblem and reopen it to finish updating.",
+    );
 
     fireEvent.pointerEnter(status);
     fireEvent.mouseEnter(status);
