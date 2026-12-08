@@ -51,8 +51,9 @@ released as a `.dmg` on GitHub. Constraints:
   on.
 - After the click the service is `installing`: it refuses a second install and new review turns
   (`review_busy`) until the app quits, because Squirrel fetches the zip for a few seconds first.
-  A review being created, refreshed or closed also holds the restart back. The title bar shows
-  "Restarting…". If the restart throws or fires the `error` event, the state becomes `error`.
+  A review being created, refreshed, closed or posted also holds the restart back. The title bar
+  shows "Restarting…". If the restart throws or fires the `error` event, the state becomes
+  `error`.
 - If the app has not quit after 60 seconds the state stays `installing` with `slow: true`, and the
   title bar shows "Restart is slow" (full text on hover: quit PRoblem and reopen it to finish
   updating). New turns stay refused: if Squirrel has already fetched the zip, it installs it on

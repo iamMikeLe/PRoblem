@@ -66,9 +66,8 @@ export function UpdatePrompt() {
   useEffect(() => {
     if (status) reset();
   }, [status, reset]);
-  // While the restart is slow, the visible caption below is the status element.
   const announcement = slow
-    ? ""
+    ? SLOW_RESTART
     : restarting
       ? "Restarting…"
       : state?.status === "downloaded"
@@ -90,7 +89,7 @@ export function UpdatePrompt() {
       )}
       {slow && (
         <Tooltip content={SLOW_RESTART} relationship="description">
-          <Caption1 className={styles.slow} role="status" tabIndex={0}>
+          <Caption1 className={styles.slow} tabIndex={0}>
             {SLOW_SHORT}
           </Caption1>
         </Tooltip>

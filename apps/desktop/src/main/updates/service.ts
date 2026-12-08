@@ -38,7 +38,7 @@ export interface UpdateServiceDeps {
 }
 
 /** What a guarded task is doing, for the refusal message. */
-export type WorkKind = "create" | "change";
+export type WorkKind = "create" | "change" | "post";
 
 export interface UpdateService {
   info(): UpdateInfo;
@@ -77,7 +77,7 @@ export function createUpdateService({
   let checking = false;
   let lastCheck = 0;
   let availableSince = 0;
-  const working: Record<WorkKind, number> = { create: 0, change: 0 };
+  const working: Record<WorkKind, number> = { create: 0, change: 0, post: 0 };
   let restartTimer: NodeJS.Timeout | undefined;
 
   function set(next: UpdateState): void {
@@ -154,6 +154,12 @@ export function createUpdateService({
         throw new AppFailure(
           "review_busy",
           "A review is still being set up. Restart when it is ready.",
+        );
+      }
+      if (working.post > 0) {
+        throw new AppFailure(
+          "review_busy",
+          "A review is being posted to GitHub. Restart when that is done.",
         );
       }
       if (working.change > 0) {
