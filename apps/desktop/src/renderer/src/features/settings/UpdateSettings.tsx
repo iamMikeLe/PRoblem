@@ -9,6 +9,7 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import type { UpdateState } from "@problem/shared";
+import { useEffect } from "react";
 import { useCheckForUpdates, useUpdateInfo } from "../updates/queries.ts";
 
 const useStyles = makeStyles({
@@ -20,11 +21,11 @@ const useStyles = makeStyles({
 function describeState(state: UpdateState): string {
   switch (state.status) {
     case "checking":
-      return "Checking for updates...";
+      return "Checking for updates…";
     case "available":
       return `Version ${state.version} is downloading.`;
     case "downloaded":
-      return `Version ${state.version} is ready: use "Update ready - restart" in the title bar.`;
+      return `Version ${state.version} is ready: use "Update ready – restart" in the title bar.`;
     case "installing":
       return "Restarting…";
     case "idle":
@@ -40,6 +41,11 @@ export function UpdateSettings() {
   const check = useCheckForUpdates();
   const data = info.data;
   const status = data?.state.status;
+  const { reset } = check;
+  // An old "up to date" must not outlive a later download, restart or error.
+  useEffect(() => {
+    if (status && status !== "idle" && status !== "checking") reset();
+  }, [status, reset]);
   const busy = check.isPending || status === "checking" || status === "available";
 
   return (

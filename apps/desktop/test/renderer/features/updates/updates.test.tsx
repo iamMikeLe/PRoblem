@@ -91,9 +91,8 @@ describe("Updates", () => {
         state: { status: "installing", version: "0.2.0", slow: true },
       }),
     );
-    expect(
-      await screen.findByText(/Restart is taking long; quit PRoblem to finish updating/),
-    ).toBeTruthy();
+    const texts = await screen.findAllByText(/Restart is taking long; quit PRoblem/);
+    expect(texts.length).toBeGreaterThan(0);
   });
 
   it("drops an old install error when the update state changes", async () => {

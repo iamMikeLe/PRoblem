@@ -1,6 +1,9 @@
 import { Button, Caption1, makeStyles, Spinner, Tooltip, tokens } from "@fluentui/react-components";
-import { ArrowSyncRegular } from "@fluentui/react-icons";
+import { ArrowSyncRegular, ErrorCircleRegular } from "@fluentui/react-icons";
+import { useEffect } from "react";
 import { useInstallUpdate, useUpdateInfo } from "./queries.ts";
+
+const SLOW_RESTART = "Restart is taking long; quit PRoblem to finish updating";
 
 const useStyles = makeStyles({
   root: {
@@ -11,18 +14,20 @@ const useStyles = makeStyles({
     gap: tokens.spacingHorizontalS,
   },
   // One width for both labels, so the search box does not jump when the label changes.
-  button: { whiteSpace: "nowrap", flexShrink: 0, minWidth: "190px", WebkitAppRegion: "no-drag" },
+  button: { whiteSpace: "nowrap", flexShrink: 0, minWidth: "210px", WebkitAppRegion: "no-drag" },
   error: {
-    color: tokens.colorPaletteRedForeground1,
+    color: tokens.colorStatusDangerForeground1,
     minWidth: 0,
     flexShrink: 1,
-    maxWidth: "240px",
+    maxWidth: "160px",
     // The title bar drags the window; a tooltip needs the pointer.
     WebkitAppRegion: "no-drag",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  slow: { color: tokens.colorNeutralForeground2, minWidth: 0, WebkitAppRegion: "no-drag" },
+  icon: { verticalAlign: "middle", marginRight: tokens.spacingHorizontalXS },
   // Read out by screen readers, not shown: the button itself appears without a focus change.
   announce: {
     position: "absolute",
@@ -45,11 +50,20 @@ export function UpdatePrompt() {
   const version =
     state?.status === "downloaded" || state?.status === "installing" ? state.version : "";
   const restarting = state?.status === "installing";
-  const announcement = restarting
-    ? "Restarting…"
-    : state?.status === "downloaded"
-      ? `Update ready: PRoblem ${version} is downloaded.`
-      : "";
+  const slow = state?.status === "installing" && state.slow === true;
+  const { reset } = install;
+  const status = state?.status;
+  // A refusal belongs to the state it was shown in: drop it when the update state moves on.
+  useEffect(() => {
+    if (status) reset();
+  }, [status, reset]);
+  const announcement = slow
+    ? SLOW_RESTART
+    : restarting
+      ? "Restarting…"
+      : state?.status === "downloaded"
+        ? `Update ready: PRoblem ${version} is downloaded.`
+        : "";
 
   return (
     <div className={styles.root}>
@@ -59,9 +73,15 @@ export function UpdatePrompt() {
       {install.error && (
         <Tooltip content={install.error.message} relationship="description">
           <Caption1 className={styles.error} role="alert" tabIndex={0}>
+            <ErrorCircleRegular className={styles.icon} aria-hidden />
             {install.error.message}
           </Caption1>
         </Tooltip>
+      )}
+      {slow && (
+        <Caption1 className={styles.slow} aria-hidden>
+          {SLOW_RESTART}
+        </Caption1>
       )}
       {version && (
         <Tooltip content={`PRoblem ${version} is downloaded`} relationship="description">

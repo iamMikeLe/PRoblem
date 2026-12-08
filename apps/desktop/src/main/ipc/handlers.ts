@@ -75,7 +75,7 @@ export function createHandlers({
     "reviews:list": () => reviews.list(),
     "reviews:create": async (input) => {
       // The restart waits for this: the review's first turn must not start during the quit.
-      return updates.guardStart(async () => {
+      return updates.guardWork("create", async () => {
         const review = await reviews.create(input);
         // Claude starts reviewing right away, knowing what reviewers already said on the PR.
         sessions.start(review, await github.firstDigest(review));
@@ -83,10 +83,11 @@ export function createHandlers({
       });
     },
     "reviews:close": async ({ id }) => {
-      updates.assertNotInstalling();
-      // Stop Claude first, so nothing runs in the folder while it is removed or switched back.
-      await sessions.cancel(id);
-      return reviews.close(id);
+      return updates.guardWork("change", async () => {
+        // Stop Claude first, so nothing runs in the folder while it is removed or switched back.
+        await sessions.cancel(id);
+        return reviews.close(id);
+      });
     },
     "reviews:events": ({ id }) => {
       reviews.get(id);
@@ -99,10 +100,8 @@ export function createHandlers({
     },
     "reviews:checkUpdate": ({ id }) => reviews.checkUpdate(id),
     // The folder must not move under Claude's feet: no turn runs or starts during a refresh.
-    "reviews:refresh": ({ id }) => {
-      updates.assertNotInstalling();
-      return sessions.withoutTurns(id, () => reviews.refresh(id));
-    },
+    "reviews:refresh": ({ id }) =>
+      updates.guardWork("change", () => sessions.withoutTurns(id, () => reviews.refresh(id))),
     "changes:files": ({ id }) => changes.files(id),
     "search:query": ({ text }) => search.query(text),
     "app:reportError": (report) => {

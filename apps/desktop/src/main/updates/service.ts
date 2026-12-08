@@ -37,6 +37,9 @@ export interface UpdateServiceDeps {
   busy?: () => boolean;
 }
 
+/** What a guarded task is doing, for the refusal message. */
+export type WorkKind = "create" | "change";
+
 export interface UpdateService {
   info(): UpdateInfo;
   /** Checks now. Never throws: a failure becomes the `error` state. */
@@ -46,10 +49,10 @@ export interface UpdateService {
   /** Throws `review_busy` while the app waits to restart: a new review turn would be cut off. */
   assertNotInstalling(): void;
   /**
-   * Runs `task` (creating a review) unless the app is restarting; while it runs, `install()` is
-   * refused, because the new review's first turn would start during the quit.
+   * Runs `task` (creating a review, or refreshing or closing one) unless the app is restarting;
+   * while it runs, `install()` is refused, because a turn or a folder change would be cut off.
    */
-  guardStart<T>(task: () => Promise<T>): Promise<T>;
+  guardWork<T>(kind: WorkKind, task: () => Promise<T>): Promise<T>;
   /** Checks once and then every `intervalMs`, when enabled. */
   start(): void;
   stop(): void;
@@ -57,7 +60,7 @@ export interface UpdateService {
 
 const FOUR_HOURS = 4 * 60 * 60 * 1000;
 const MIN_GAP_MS = 60 * 1000;
-/** How long `installing` may last before the restart counts as failed. */
+/** How long `installing` may last before the UI is told the restart is slow. */
 const RESTART_TIMEOUT_MS = 60 * 1000;
 
 export function createUpdateService({
@@ -74,7 +77,7 @@ export function createUpdateService({
   let checking = false;
   let lastCheck = 0;
   let availableSince = 0;
-  let starting = 0;
+  const working: Record<WorkKind, number> = { create: 0, change: 0 };
   let restartTimer: NodeJS.Timeout | undefined;
 
   function set(next: UpdateState): void {
@@ -147,7 +150,19 @@ export function createUpdateService({
       if (state.status !== "downloaded") {
         throw new AppFailure("invalid_request", "No update has been downloaded yet.");
       }
-      if (busy() || starting > 0) {
+      if (working.create > 0) {
+        throw new AppFailure(
+          "review_busy",
+          "A review is still being set up. Restart when it is ready.",
+        );
+      }
+      if (working.change > 0) {
+        throw new AppFailure(
+          "review_busy",
+          "A review is being refreshed or closed. Restart when that is done.",
+        );
+      }
+      if (busy()) {
         throw new AppFailure(
           "review_busy",
           "A review is still running. Restart when it has finished, or stop it first.",
@@ -161,19 +176,20 @@ export function createUpdateService({
         fail(error);
         return;
       }
-      // If the app never quits, do not stay "Restarting" for good.
+      // If the app has not quit after a minute, say so, but keep refusing new turns: Squirrel
+      // installs the zip it already fetched on the next normal quit (ADR 0020).
       restartTimer = setTimeout(() => {
-        if (state.status === "installing") fail(new Error("Restart did not happen"));
+        if (state.status === "installing") set({ ...state, slow: true });
       }, RESTART_TIMEOUT_MS);
       restartTimer.unref();
     },
-    async guardStart(task) {
+    async guardWork(kind, task) {
       assertNotInstalling();
-      starting += 1;
+      working[kind] += 1;
       try {
         return await task();
       } finally {
-        starting -= 1;
+        working[kind] -= 1;
       }
     },
     assertNotInstalling,
