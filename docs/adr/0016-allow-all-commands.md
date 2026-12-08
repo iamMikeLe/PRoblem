@@ -48,5 +48,8 @@ own possible injection, asks once more):
   `<folder>/**/.git` (`reviewSandbox`), and PRoblem checks the `.git` pointer (or `commondir`)
   before it runs its own git in a review folder (`git/pointer.ts`). The `**/.git` deny also makes
   a fix-mode command that runs `git init` in a subfolder fail.
+- Since ADR 0021 the app's own git no longer reads that `.git` at all: it runs on the git dirs
+  recorded when the review started, and the pointer checks are a safety net. A real-sandbox check
+  (`realSandbox.test.ts`, opt-in) replaces the code reading as evidence on macOS.
 - There is no way to take the grant back short of closing the review; a "Revoke" control would
   be the next step if needed.

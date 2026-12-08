@@ -19,6 +19,7 @@ import type {
   SearchResults,
   SecurityScan,
   StoredEntry,
+  TrustPreview,
   UpdateCheck,
   UpdateInfo,
 } from "@problem/shared";
@@ -82,6 +83,13 @@ export interface StubState {
   createError?: StubError | undefined;
   updateError?: StubError | undefined;
   deleteError?: StubError | undefined;
+  trustError?: StubError | undefined;
+  /** What `projects:trustPreview` answers (default: the same dirs recorded and found). */
+  trustPreview?: TrustPreview | undefined;
+  /** Makes `projects:trustPreview` fail. */
+  trustPreviewError?: StubError | undefined;
+  /** Answers of a channel wait for this promise: lets a test look at the pending state. */
+  holds?: Partial<Record<IpcChannel, Promise<void>>> | undefined;
   /** Pushes an event to the renderer, as the main process would. */
   emit(event: AppEvent): void;
 }

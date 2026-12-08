@@ -36,6 +36,20 @@ export const UpdateProjectRequestSchema = z
   );
 export type UpdateProjectRequest = z.infer<typeof UpdateProjectRequestSchema>;
 
+/** The git dirs of a project folder (real paths). */
+const GitDirsSchema = z.strictObject({ gitDir: z.string(), commonDir: z.string() });
+
+/** What "Trust this project's git again" would record, read-only. */
+export const TrustPreviewSchema = z.strictObject({
+  /** What PRoblem recorded when the project was added or last trusted; `null` if nothing yet. */
+  recorded: GitDirsSchema.nullable(),
+  /** What the folder leads to now; `null` when it cannot be trusted (see `problem`). */
+  found: GitDirsSchema.nullable(),
+  /** Why trusting is not possible right now (a review runs there, the folder looks wrong). */
+  problem: z.string().nullable(),
+});
+export type TrustPreview = z.infer<typeof TrustPreviewSchema>;
+
 export const projectsContract = {
   "projects:list": { input: z.undefined(), output: z.array(ProjectSchema) },
   "projects:create": { input: CreateProjectRequestSchema, output: ProjectSchema },
@@ -48,6 +62,19 @@ export const projectsContract = {
   "projects:branches": {
     input: z.strictObject({ id: ProjectIdSchema }),
     output: z.array(z.string()),
+  },
+  /**
+   * The user checked the folder's `.git` and trusts it again: re-reads the git dirs, records them
+   * and lifts the quarantine. Refused while an in-place review is open.
+   */
+  "projects:trustGit": {
+    input: z.strictObject({ projectId: ProjectIdSchema }),
+    output: ProjectSchema,
+  },
+  /** The git dirs "Trust this project's git again" would record, and the ones recorded now. */
+  "projects:trustPreview": {
+    input: z.strictObject({ projectId: ProjectIdSchema }),
+    output: TrustPreviewSchema,
   },
   /** Opens the native folder picker; `null` when the user cancels. */
   "dialog:pickFolder": { input: z.undefined(), output: z.string().nullable() },

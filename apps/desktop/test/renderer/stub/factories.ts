@@ -15,6 +15,7 @@ export function makeProject(id: string, name: string, overrides: Partial<Project
     path: `/repos/${name}`,
     reviewPrompt: DEFAULT_REVIEW_PROMPT,
     changeFilters: DEFAULT_CHANGE_FILTERS,
+    gitQuarantined: false,
     createdAt: "2026-11-17T10:00:00.000Z",
     updatedAt: "2026-11-17T10:00:00.000Z",
     ...overrides,

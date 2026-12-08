@@ -1,5 +1,5 @@
 import type { ChangedFile, DiffHunk, DiffLine, FileDiff, FileStatus } from "@problem/shared";
-import { GitCommandError, runGit } from "./repo.ts";
+import { GitCommandError, type GitRepo, runGit } from "./repo.ts";
 
 /**
  * The Changes view's git calls (ADR 0013). They compare two commits, never the working tree, and
@@ -73,7 +73,7 @@ export function parseNumstat(
   return counts;
 }
 
-export async function changedFiles(dir: string, from: string, to: string): Promise<ChangedFile[]> {
+export async function changedFiles(dir: GitRepo, from: string, to: string): Promise<ChangedFile[]> {
   const range = ["--end-of-options", from, to];
   const [names, numbers] = await Promise.all([
     runGit(dir, ["--no-replace-objects", "diff", ...SAFE_DIFF, "--name-status", "-z", ...range], {
@@ -151,7 +151,7 @@ export function parseUnifiedDiff(path: string, out: string): FileDiff {
 }
 
 export async function fileDiff(
-  dir: string,
+  dir: GitRepo,
   from: string,
   to: string,
   file: ChangedFile,

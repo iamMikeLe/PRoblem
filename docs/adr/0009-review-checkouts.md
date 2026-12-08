@@ -54,7 +54,9 @@ Supporting rules:
 - Projects with open reviews cannot be removed (their worktrees would be orphaned).
 - Residual risk: a filter driver the user configured themselves (e.g. git-crypt) still runs on
   files a PR marks with that filter in `.gitattributes`. It is the user's own program, but it
-  gets PR content as input.
+  gets PR content as input. Since ADR 0021 the git dir is fixed when the review starts, so the
+  PR cannot define a filter itself (no `.git` it controls is read); `--attr-source` is not used
+  because it would mis-convert the PR's own line endings.
 - The new rules came out of the Phase 2 security and code review; each has a regression test.
 - Disabling hooks also disables legitimate ones (e.g. Git LFS `post-checkout`); LFS files then
   stay pointers in review worktrees. Acceptable for reading code; revisit if Fix mode needs it.

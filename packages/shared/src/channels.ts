@@ -9,6 +9,8 @@ export const IPC_CHANNELS = [
   "projects:update",
   "projects:remove",
   "projects:branches",
+  "projects:trustGit",
+  "projects:trustPreview",
   "reviews:list",
   "reviews:create",
   "reviews:close",

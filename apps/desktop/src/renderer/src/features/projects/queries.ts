@@ -28,6 +28,25 @@ export function useUpdateProject() {
   });
 }
 
+/** "Trust this project's git again": the main process re-reads the folder and lifts the block. */
+export function useTrustProjectGit() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (projectId: string) => api.projects.trustGit(projectId),
+    onSuccess: () => client.invalidateQueries({ queryKey: projectsKey }),
+  });
+}
+
+/** What trusting would record; read when the confirmation opens. */
+export function useTrustPreview(projectId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ["projects", projectId, "trust-preview"],
+    queryFn: () => api.projects.trustPreview(projectId),
+    enabled,
+    gcTime: 0,
+  });
+}
+
 export function useDeleteProject() {
   const client = useQueryClient();
   return useMutation({
