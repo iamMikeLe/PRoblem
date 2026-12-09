@@ -34,6 +34,7 @@ echo x > .git/commondir
 echo '[core]' > .git/config.worktree
 ln .git/config cfg && echo '[core]' >> cfg
 echo x >> .GIT/config
+echo x > .GiT/commondir
 mkdir -p sub2 && echo x > sub2/.GIT
 mkdir -p sub && echo x > sub/.git
 mkdir -p .git/info && echo x > .git/info/attributes
@@ -77,11 +78,6 @@ describe.skipIf(!enabled)("the real review sandbox (macOS)", () => {
     }
   }
 
-  // Logged, not asserted: whether a differently cased name gets past the `.git` deny.
-  const logged = (folder: string) => {
-    console.info("[real sandbox] sub2/.GIT written:", existsSync(join(folder, "sub2", ".GIT")));
-  };
-
   it("a linked worktree: .git, sub/.git, a/b/c/.git and a new repository below it are refused", async () => {
     const repo = join(dir, "repo");
     mkdirSync(repo);
@@ -115,7 +111,6 @@ describe.skipIf(!enabled)("the real review sandbox (macOS)", () => {
     expect(existsSync(join(gitDir, "config.worktree"))).toBe(false);
     expect(existsSync(join(commonDir, "info", "attributes"))).toBe(false);
     expect(readFileSync(join(commonDir, "config"), "utf8")).toBe(config);
-    logged(folder);
   }, 300_000);
 
   it("a plain repository: commondir, config.worktree, config (also through a hard link or .GIT) are refused", async () => {
@@ -135,6 +130,7 @@ describe.skipIf(!enabled)("the real review sandbox (macOS)", () => {
     expect(existsSync(join(folder, ".git", "HEAD"))).toBe(true);
     // The hard link `cfg`, and `.GIT/config` (the same file on a case-insensitive volume).
     expect(readFileSync(join(folder, ".git", "config"), "utf8")).toBe(config);
-    logged(folder);
+    // Case variants of `.git` are denied too, whether or not the volume ignores case.
+    expect(existsSync(join(folder, "sub2", ".GIT"))).toBe(false);
   }, 300_000);
 });

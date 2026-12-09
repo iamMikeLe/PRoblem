@@ -75,6 +75,16 @@ describe("the gate and the worktree's .git pointer", () => {
     // The gate cannot see what a free-form command writes: the real sandbox is the barrier.
   });
 
+  it("denies writes to every case spelling of .git, at the root and below", () => {
+    const deny = reviewSandbox(worktree).filesystem.denyWrite;
+    const spellings = [".git", ".giT", ".gIt", ".gIT", ".Git", ".GiT", ".GIt", ".GIT"];
+    expect(deny).toHaveLength(16);
+    for (const name of spellings) {
+      expect(deny, name).toContain(join(worktree, name));
+      expect(deny, name).toContain(join(worktree, "**", name));
+    }
+  });
+
   it("refuses a sandbox for a folder with glob characters, so its .git deny cannot be missed", () => {
     expect(() => reviewSandbox(join(dir, "[client]", "app"))).toThrow(/cannot protect/);
     expect(() => reviewSandbox(worktree)).not.toThrow();

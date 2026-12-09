@@ -39,10 +39,10 @@ describe("session service options", () => {
       },
     });
     // No write to any .git under the review's folder (issue #47).
-    expect(options?.sandbox?.filesystem?.denyWrite).toEqual([
-      join(dir, ".git"),
-      join(dir, "**", ".git"),
-    ]);
+    const spellings = [".git", ".giT", ".gIt", ".gIT", ".Git", ".GiT", ".GIt", ".GIT"];
+    expect(options?.sandbox?.filesystem?.denyWrite).toEqual(
+      spellings.flatMap((name) => [join(dir, name), join(dir, "**", name)]),
+    );
     expect(Object.keys(options?.mcpServers ?? {})).toEqual(["problem"]);
     expect(options?.mcpServers?.problem).toMatchObject({ type: "sdk", name: "problem" });
     expect(options?.env?.GIT_LFS_SKIP_SMUDGE).toBe("1");

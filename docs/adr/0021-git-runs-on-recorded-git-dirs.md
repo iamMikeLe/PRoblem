@@ -136,8 +136,11 @@ on an identity check (below) and on the sandbox's `.git` deny.
 ## Consequences
 - A rewritten `.git` is never read by the app's git; the checks only turn that into a clear
   refusal instead of a silently ignored change.
-- `legacy.ts` still calls `git worktree repair` on a raw path once, when the app's data folder is
-  moved (follow-up).
+- `legacy.ts` repairs the worktrees once, when the app's data folder is moved, on the project's
+  pinned git dirs and only for a review whose `.git` file still points at the registration git
+  made for it (the registration's own `gitdir` is stale then, so it is not compared). A project
+  that has no record yet is recorded at that moment, so a legacy repair on an unrecorded project
+  is still a one-time trust; the gain is the folder checks plus git run pinned.
 - Residual risks, known and accepted: (H1) between a check and the git call that follows, a
   review running in an in-place folder could still swap `.git`; the sandbox deny is the barrier,
   and the real-sandbox check probes the rename. (H2) For a linked-worktree project, the git dir's
@@ -153,6 +156,7 @@ on an identity check (below) and on the sandbox's `.git` deny.
   by hand; the app cannot tell a planted change from the user's own.
 - A project that moves on disk, or a git dir that is moved, makes an open review refuse until it
   is closed.
-- Unverified until the real check is run: whether `.GIT/commondir` and `sub2/.GIT` pass the deny
-  on a case-insensitive APFS volume. Follow-ups: that case, and Linux coverage of `**`
-  in the sandbox's deny paths.
+- `denyWrite` lists all eight case spellings of `.git`, at the root and under `**/`, on every
+  platform, as literal entries. Unverified until the maintainer runs the real check: that the
+  Seatbelt rules hold for `.GiT/commondir` and `sub2/.GIT` on a case-insensitive APFS volume, and
+  Linux coverage of `**` in the sandbox's deny paths.

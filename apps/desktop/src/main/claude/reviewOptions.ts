@@ -69,6 +69,12 @@ export function assertSandboxablePath(folder: string): void {
 }
 
 /**
+ * Every upper/lower-case spelling of `.git`. A case-insensitive volume (macOS default, Windows)
+ * opens `.GiT` as `.git`, and the sandbox's deny paths are literal, so each spelling is listed.
+ */
+const DOT_GIT_SPELLINGS = [".git", ".giT", ".gIt", ".gIT", ".Git", ".GiT", ".GIt", ".GIT"] as const;
+
+/**
  * The sandbox every Bash command of a review runs in. Besides what Claude Code protects itself
  * (`.git/hooks`, `.git/config`), writes to any `.git` under the review's folder are denied: on macOS
  * the worktree's `.git` file, `.git/commondir` and a planted `sub/.git` are otherwise writable, and
@@ -86,6 +92,11 @@ export function reviewSandbox(workdir: string) {
     // Claude cannot ask for a command to run outside the sandbox.
     allowUnsandboxedCommands: false,
     network: { allowedDomains: [], strictAllowlist: true },
-    filesystem: { denyWrite: [join(workdir, ".git"), join(workdir, "**", ".git")] },
+    filesystem: {
+      denyWrite: DOT_GIT_SPELLINGS.flatMap((name) => [
+        join(workdir, name),
+        join(workdir, "**", name),
+      ]),
+    },
   } as const satisfies NonNullable<Options["sandbox"]>;
 }
