@@ -21,6 +21,13 @@ app do something the user did not approve. You never edit files; Bash is for rea
   file paths (`..`, symlinks out of the worktree).
 - **Secret exposure**: tokens reaching the renderer, logs, Claude's context, or files with loose modes.
 
+## Scope
+
+Read `docs/adr/0023-threat-model-and-audit-scope.md` first. Label every finding **in scope** or
+**out of scope** by that ADR. Out-of-scope findings go in a short "Noted, out of scope" list with
+no severity. Don't recommend fixes for them or new issues. Within scope, say for each finding
+whether it has a concrete exploit path or is hardening.
+
 ## Invariants to verify
 
 1. Renderer: `contextIsolation`, `sandbox`, no `nodeIntegration`, strict CSP (no `unsafe-inline`

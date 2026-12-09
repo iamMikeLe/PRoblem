@@ -170,3 +170,4 @@ Single user, local machine, untrusted input (PR contents):
 | [0020](adr/0020-auto-update.md) | Auto-update with electron-updater and GitHub Releases |
 | [0021](adr/0021-git-runs-on-recorded-git-dirs.md) | Git runs on git dirs recorded when a project is added or a review starts; the pointer checks are a safety net |
 | [0022](adr/0022-trust-confirmed-in-main-pause-reasons-leftovers.md) | Lifting a pause is confirmed by a system dialog in the main process; pauses keep a reason; failed folder removals are retried |
+| [0023](adr/0023-threat-model-and-audit-scope.md) | Threat model: a hostile PR and a misled Claude are in scope; an already-compromised renderer, other filesystems and dead code paths are not; audits stop after two rounds |
