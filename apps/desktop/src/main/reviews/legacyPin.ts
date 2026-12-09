@@ -9,7 +9,7 @@ import {
   assertWorktreePointer,
 } from "../git/pointer.ts";
 import type { PinnedRepo } from "../git/repo.ts";
-import { exists, readRegular } from "../git/safeRead.ts";
+import { exists, pauseReason, readRegular } from "../git/safeRead.ts";
 import {
   backfillProjectGit,
   getProjectGit,
@@ -47,7 +47,11 @@ export async function legacyProjectGit(
       recorded = (await pinProjectFolder(project.path)).record;
     } catch (error) {
       if (error instanceof AppFailure && error.code === "checkout_failed") {
-        quarantineProject(db, project.id);
+        quarantineProject(
+          db,
+          project.id,
+          `Its first check failed: ${pauseReason(error) ?? "the folder could not be checked"}`,
+        );
       }
       return refused(error);
     }
@@ -57,7 +61,11 @@ export async function legacyProjectGit(
     assertPlainProjectFolder(project.path, undefined, recorded.gitDir);
     assertRecordedIdentity(recorded);
   } catch (error) {
-    quarantineProject(db, project.id);
+    quarantineProject(
+      db,
+      project.id,
+      `The folder no longer matches what it was trusted with: ${pauseReason(error) ?? "it could not be checked"}`,
+    );
     return refused(error);
   }
   return { workTree: project.path, gitDir: recorded.gitDir, commonDir: recorded.commonDir };
