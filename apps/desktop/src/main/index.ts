@@ -13,7 +13,7 @@ import { DATABASE_NAME, dataDir } from "./config.ts";
 import { openDatabase } from "./db/database.ts";
 import { createEditorOpener, spawnDetached } from "./editor/open.ts";
 import { absolutePathOnly, loginShellPath } from "./env.ts";
-import type { Logger } from "./errors.ts";
+import { AppFailure, type Logger } from "./errors.ts";
 import { createFindingsService } from "./findings/service.ts";
 import { createGhClient } from "./git/gh.ts";
 import { repairWorktree } from "./git/worktree.ts";
@@ -24,6 +24,7 @@ import { broadcast, registerIpc } from "./ipc/register.ts";
 import type { RendererSource } from "./ipc/trust.ts";
 import { migrateLegacyDataDir, moveFolder, relocateReviews } from "./legacy.ts";
 import { createProjectService } from "./projects/service.ts";
+import { TRUST_BUTTONS, type TrustRequest, trustDialogText } from "./projects/trustDialog.ts";
 import { createReviewService } from "./reviews/service.ts";
 import { createSearchService } from "./search/service.ts";
 import { getSettings, updateSettings } from "./settings/repository.ts";
@@ -98,7 +99,23 @@ async function start(): Promise<void> {
     return result.canceled ? null : (result.filePaths[0] ?? null);
   };
 
-  const projects = createProjectService({ db, home, log });
+  // The system dialog that lifts a project's pause (ADR 0022): a renderer cannot answer it.
+  const confirmTrust = async (request: TrustRequest): Promise<boolean> => {
+    const owner = BrowserWindow.getFocusedWindow();
+    // No dialog while PRoblem is in the background: a dialog the user did not expect is not consent.
+    if (!owner) throw new AppFailure("checkout_busy", "Bring PRoblem to the front and try again.");
+    const options: Electron.MessageBoxOptions = {
+      type: "warning",
+      ...trustDialogText(request),
+      buttons: [...TRUST_BUTTONS],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+    };
+    const result = await dialog.showMessageBox(owner, options);
+    return result.response === 1;
+  };
+  const projects = createProjectService({ db, home, log, confirmTrust });
   const gh = createGhClient();
   const activity = createActivityService({ db, broadcast, log });
   const reviews = createReviewService({
@@ -111,6 +128,8 @@ async function start(): Promise<void> {
   // Before any session resumes or background check runs: record what the projects' and open
   // reviews' `.git` look like now, for those that predate the record (ADR 0021).
   await reviews.recordGitBaselines();
+  // Folders of closed reviews that an earlier close could not remove (ADR 0022).
+  await reviews.sweepLeftovers();
   const findings = createFindingsService({ db, broadcast, log });
   const changes = createChangesService({
     review: (id) => reviews.get(id),

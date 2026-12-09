@@ -66,6 +66,7 @@ describe("a project whose git is paused", () => {
       recorded: { gitDir: "/repos/old/.git", commonDir: "/repos/old/.git" },
       found: { gitDir: "/repos/payments-api/.git", commonDir: "/repos/payments-api/.git" },
       problem: null,
+      pause: null,
     };
     await openProjects();
     const dialog = await openConfirmation();
@@ -79,6 +80,7 @@ describe("a project whose git is paused", () => {
       recorded: null,
       found: null,
       problem: "Close the review that runs in the project folder first",
+      pause: null,
     };
     const again = await openConfirmation();
     expect(await within(again).findByRole("alert")).toBeTruthy();
@@ -147,6 +149,7 @@ describe("a project whose git is paused", () => {
       recorded: null,
       found: null,
       problem: "Close the review that runs in the project folder first",
+      pause: null,
     };
     await openProjects();
     const first = await openConfirmation();
@@ -156,7 +159,7 @@ describe("a project whose git is paused", () => {
 
     // The folder is fine now, but the answer takes a moment.
     const dirs = { gitDir: "/repos/payments-api/.git", commonDir: "/repos/payments-api/.git" };
-    api.trustPreview = { recorded: dirs, found: dirs, problem: null };
+    api.trustPreview = { recorded: dirs, found: dirs, problem: null, pause: null };
     let release: () => void = () => {};
     api.holds = {
       "projects:trustPreview": new Promise<void>((resolve) => {
@@ -191,12 +194,100 @@ describe("a project whose git is paused", () => {
 
   it("keeps Trust disabled when the preview is empty: no problem, and nothing found", async () => {
     const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
-    api.trustPreview = { recorded: null, found: null, problem: null };
+    api.trustPreview = { recorded: null, found: null, problem: null, pause: null };
     await openProjects();
     const dialog = await openConfirmation();
     expect(await within(dialog).findByText(/nothing to trust/)).toBeTruthy();
     expect(
       within(dialog).getByRole("button", { name: "Trust git again" }).hasAttribute("disabled"),
     ).toBe(true);
+  });
+
+  it("says why the project was paused, or that no reason was kept, and that the system asks again", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
+    const dirs = { gitDir: "/repos/payments-api/.git", commonDir: "/repos/payments-api/.git" };
+    api.trustPreview = {
+      recorded: dirs,
+      found: dirs,
+      problem: null,
+      pause: { reason: "hooks/post-checkout added", at: "2026-12-09T10:00:00.000Z" },
+    };
+    await openProjects();
+    const dialog = await openConfirmation();
+    expect(await within(dialog).findByText("Why it was paused")).toBeTruthy();
+    expect(within(dialog).getByText("hooks/post-checkout added")).toBeTruthy();
+    expect(within(dialog).getByText(/A system dialog will ask you to confirm/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await dialogClosed("alertdialog");
+
+    api.trustPreview = { recorded: dirs, found: dirs, problem: null, pause: null };
+    const again = await openConfirmation();
+    expect(
+      await within(again).findByText(
+        "No reason was recorded. This project was paused by an earlier version of PRoblem.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("closes quietly when the system dialog was cancelled: no alert, focus back, still paused", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
+    api.trustError = { code: "trust_cancelled", message: "Nothing was trusted." };
+    await openProjects();
+    const trigger = await screen.findByRole("button", { name: TRUST });
+    const dialog = await openConfirmation();
+    await within(dialog).findByText("Git dir: /repos/payments-api/.git");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Trust git again" }));
+
+    await dialogClosed("alertdialog");
+    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+    expect(screen.getByRole("group", { name: PAUSED })).toBeTruthy();
+  });
+
+  it("shows a very long reason with a path and a newline as text, in a scrollable block, and Trust stays reachable", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
+    const dirs = { gitDir: "/repos/payments-api/.git", commonDir: "/repos/payments-api/.git" };
+    const reason = `/repos/payments-api/.git/hooks/post-checkout <b>added</b>\n${"long ".repeat(380)}`;
+    api.trustPreview = { recorded: dirs, found: dirs, problem: null, pause: { reason, at: null } };
+    await openProjects();
+    const dialog = await openConfirmation();
+    const block = await within(dialog).findByRole("region", { name: "Why it was paused" });
+    expect(block.textContent).toBe(reason);
+    expect(block.querySelector("b")).toBeNull();
+    expect(block.getAttribute("tabindex")).toBe("0");
+    const trust = within(dialog).getByRole("button", { name: "Trust git again" });
+    expect(trust.hasAttribute("disabled")).toBe(false);
+    expect(
+      within(dialog).getByRole("heading", { level: 3, name: "Why it was paused" }),
+    ).toBeTruthy();
+  });
+
+  it("hides the confirmation line while Trust is blocked", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
+    api.trustPreview = {
+      recorded: null,
+      found: null,
+      problem: "Close the review first",
+      pause: null,
+    };
+    await openProjects();
+    const dialog = await openConfirmation();
+    await within(dialog).findByText("Close the review first");
+    expect(within(dialog).queryByText(/A system dialog will ask you/)).toBeNull();
+  });
+
+  it("shows no stale error when reopened after the system dialog was cancelled", async () => {
+    const api = stubBridge([makeProject("p1", "payments-api", { gitQuarantined: true })]);
+    api.trustError = { code: "trust_cancelled", message: "Nothing was trusted." };
+    await openProjects();
+    const first = await openConfirmation();
+    await within(first).findByText("Git dir: /repos/payments-api/.git");
+    fireEvent.click(within(first).getByRole("button", { name: "Trust git again" }));
+    await dialogClosed("alertdialog");
+
+    const again = await openConfirmation();
+    await within(again).findByText("Git dir: /repos/payments-api/.git");
+    expect(within(again).queryByRole("alert")).toBeNull();
+    expect(within(again).queryByText("Nothing was trusted.")).toBeNull();
   });
 });

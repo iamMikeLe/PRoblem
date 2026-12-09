@@ -2,11 +2,14 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { gitTreeFingerprint } from "../../../src/main/git/gitTree.ts";
+import { gitTreeListing, listingFingerprint } from "../../../src/main/git/gitTree.ts";
 import { runGit } from "../../../src/main/git/repo.ts";
 import { getProjectGit } from "../../../src/main/reviews/gitRecord.ts";
 import { git } from "../gitFixture.ts";
 import { failureCode, useReviewHarness } from "./reviewHarness.ts";
+
+const fingerprint = (dir: string, skip?: ReadonlySet<string>) =>
+  listingFingerprint(gitTreeListing(dir, skip));
 
 // Issue #53, review round 4: PRoblem's own worktrees do not pause a sparse project, a folder that
 // is not there is not paused, and the hooks and worktree pointers are watched. Scripts only write
@@ -23,11 +26,11 @@ describe("own isolated reviews next to an in-place review", () => {
     git(h.fx.repo, "config", "--worktree", "core.sparseCheckout", "false");
     const inPlace = await h.reviews.create(h.request({ isolated: false }));
     const commonDir = join(h.fx.repo, ".git");
-    const before = gitTreeFingerprint(commonDir);
+    const before = fingerprint(commonDir);
 
     const isolated = await h.reviews.create(h.request());
     // Control: the worktree PRoblem just added does change the tree as a whole.
-    expect(gitTreeFingerprint(commonDir), "control").not.toBe(before);
+    expect(fingerprint(commonDir), "control").not.toBe(before);
     await expect(h.reviews.repo(inPlace.id)).resolves.toBeDefined();
     expect(quarantined()).toBe(false);
 

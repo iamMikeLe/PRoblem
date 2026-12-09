@@ -138,6 +138,9 @@ Single user, local machine, untrusted input (PR contents):
   project is paused until the user trusts its git again in the project's settings when an in-place
   review's close finds its `.git` changed (config, hooks, pointers) or when the folder no longer
   matches its record; a folder that is not there is only unavailable, not paused (ADR 0021, 0016).
+  The pause keeps its reason, and lifting it needs a system dialog the main process shows: a
+  renderer cannot confirm it (ADR 0022). A closed isolated review's folder that could not be
+  removed is retried when another review of the project closes and at start-up (ADR 0022).
 - Writing to a git host needs an explicit click per review.
 
 ## Decisions
@@ -164,3 +167,4 @@ Single user, local machine, untrusted input (PR contents):
 | [0018](adr/0018-diff-highlighting-and-file-icons.md) | Diff highlighting with lowlight (lazy grammars, React elements), Material file icons, bundled JetBrains Mono; one file of syntax colors |
 | [0020](adr/0020-auto-update.md) | Auto-update with electron-updater and GitHub Releases |
 | [0021](adr/0021-git-runs-on-recorded-git-dirs.md) | Git runs on git dirs recorded when a project is added or a review starts; the pointer checks are a safety net |
+| [0022](adr/0022-trust-confirmed-in-main-pause-reasons-leftovers.md) | Lifting a pause is confirmed by a system dialog in the main process; pauses keep a reason; failed folder removals are retried |

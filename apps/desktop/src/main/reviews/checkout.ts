@@ -1,9 +1,12 @@
+import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Review } from "@problem/shared";
 import { AppFailure, type Logger } from "../errors.ts";
+import { gitDirConfigWorktree } from "../git/pointer.ts";
 import { resolveCommit } from "../git/refs.ts";
-import type { GitRepo } from "../git/repo.ts";
+import { type GitRepo, readGitDirs } from "../git/repo.ts";
 import {
+  addWorktree,
   checkout,
   currentBranch,
   hasLocalChanges,
@@ -11,6 +14,7 @@ import {
   removeWorktree,
 } from "../git/worktree.ts";
 import { shortSha } from "./context.ts";
+import type { GitRecord } from "./gitRecord.ts";
 import { findOpenInPlaceReview } from "./repository.ts";
 
 /** Prepares the in-place checkout; returns the branch to restore on close. Call only inside the project's CheckoutQueue. */
@@ -84,4 +88,40 @@ export async function restoreProjectFolder(
   }
   await checkout(repo, { branch: restoreBranch });
   return `Switched the project folder back to ${restoreBranch}.`;
+}
+
+/**
+ * Makes the isolated review's worktree at `workdir` and records what its `.git` points at. git has
+ * just written the worktree's `.git`: it must be the worktree git made for this folder, inside the
+ * project's own git dir. Anything that goes wrong undoes the start (a killed `worktree add` leaves
+ * a half-built folder and git's record of it). Call only inside the project's CheckoutQueue.
+ */
+export async function addIsolated(
+  log: Logger,
+  projectRepo: GitRepo,
+  workdir: string,
+  id: string,
+  sha: string,
+): Promise<GitRecord> {
+  try {
+    await addWorktree(projectRepo, workdir, sha);
+    const common = (await readGitDirs(projectRepo)).commonDir;
+    const dirs = await readGitDirs(workdir);
+    if (dirs.commonDir !== common || dirs.gitDir !== join(common, "worktrees", id)) {
+      throw new AppFailure(
+        "checkout_failed",
+        "The new worktree does not use the project's repository",
+      );
+    }
+    return {
+      ...dirs,
+      worktreeConfig: gitDirConfigWorktree(dirs.gitDir),
+      ident: null,
+      files: null,
+      filesList: null,
+    };
+  } catch (error) {
+    await undoCheckout(log, projectRepo, true, workdir, null);
+    throw error;
+  }
 }

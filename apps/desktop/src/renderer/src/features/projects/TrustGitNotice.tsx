@@ -16,7 +16,8 @@ import {
   tokens,
 } from "@fluentui/react-components";
 import type { Project, TrustPreview } from "@problem/shared";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { AppRequestError } from "../../lib/api.ts";
 import { useTrustPreview, useTrustProjectGit } from "./queries.ts";
 
 const useStyles = makeStyles({
@@ -28,10 +29,21 @@ const useStyles = makeStyles({
     overflowWrap: "anywhere",
   },
   dirs: { display: "flex", flexDirection: "column", gap: tokens.spacingVerticalXS },
-  muted: { color: tokens.colorNeutralForeground3 },
+  muted: { color: tokens.colorNeutralForeground3, overflowWrap: "anywhere" },
+  reason: {
+    maxHeight: "12em",
+    overflowY: "auto",
+    whiteSpace: "pre-wrap",
+    overflowWrap: "anywhere",
+    fontFamily: tokens.fontFamilyMonospace,
+    backgroundColor: tokens.colorNeutralBackground3,
+    borderRadius: tokens.borderRadiusMedium,
+    padding: tokens.spacingVerticalS,
+  },
   differs: {
     color: tokens.colorStatusWarningForeground1,
     fontWeight: tokens.fontWeightSemibold,
+    overflowWrap: "anywhere",
   },
 });
 
@@ -41,6 +53,30 @@ function SameAs({ found, recorded }: { found: string; recorded: string | undefin
   if (recorded === undefined) return <Text className={styles.muted}>nothing is recorded yet</Text>;
   if (found === recorded) return <Text className={styles.muted}>same as recorded</Text>;
   return <Text className={styles.differs}>differs from the recorded {recorded}</Text>;
+}
+
+/** Why PRoblem paused the project, from what it recorded at the time. */
+function WhyPaused({ pause }: { pause: TrustPreview["pause"] }) {
+  const styles = useStyles();
+  const headingId = useId();
+  return (
+    <div className={styles.dirs}>
+      <Text as="h3" weight="semibold" id={headingId}>
+        Why it was paused
+      </Text>
+      {pause?.reason ? (
+        // Scrollable, so a long reason can be read; focusable so the keyboard can scroll it.
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be focusable
+        <section className={styles.reason} tabIndex={0} aria-labelledby={headingId}>
+          {pause.reason}
+        </section>
+      ) : (
+        <Text className={styles.muted}>
+          No reason was recorded. This project was paused by an earlier version of PRoblem.
+        </Text>
+      )}
+    </div>
+  );
 }
 
 /** The git dirs Trust will record, and whether they differ from what is recorded now. */
@@ -74,6 +110,9 @@ function Preview({ preview }: { preview: TrustPreview }) {
   );
 }
 
+const cancelled = (error: unknown): boolean =>
+  error instanceof AppRequestError && error.code === "trust_cancelled";
+
 /**
  * Shown when PRoblem has paused git in the project: an in-place review's close found the folder's
  * `.git` changed, or the folder no longer matches what was recorded (ADR 0021). The user checks
@@ -90,6 +129,7 @@ export function TrustGitNotice({
   const trust = useTrustProjectGit();
   const [confirming, setConfirming] = useState(false);
   const preview = useTrustPreview(project.id, confirming);
+  const introId = useId();
   const trigger = useRef<HTMLElement | null>(null);
   const trusted = useRef(false);
   const wasOpen = useRef(false);
@@ -112,6 +152,10 @@ export function TrustGitNotice({
       onSuccess: () => {
         trusted.current = true;
         setConfirming(false);
+      },
+      // The user chose Cancel in the system dialog: nothing went wrong, so nothing is shown.
+      onError: (error) => {
+        if (cancelled(error)) setConfirming(false);
       },
     });
   };
@@ -153,11 +197,11 @@ export function TrustGitNotice({
           if (!trust.isPending) setConfirming(data.open);
         }}
       >
-        <DialogSurface>
+        <DialogSurface aria-describedby={introId}>
           <DialogBody>
             <DialogTitle>Trust {project.name}'s git again?</DialogTitle>
             <DialogContent className={styles.dialogContent}>
-              <Text>
+              <Text id={introId}>
                 PRoblem will read the folder's .git as it is now and run git on it from then on,
                 including programs named in its config. Look in this folder first:
               </Text>
@@ -187,8 +231,14 @@ export function TrustGitNotice({
                   <MessageBarBody>{preview.error.message}</MessageBarBody>
                 </MessageBar>
               )}
+              {answer && <WhyPaused pause={answer.pause} />}
               {answer && <Preview preview={answer} />}
-              {trust.isError && (
+              {!blocked && (
+                <Text className={styles.muted}>
+                  A system dialog will ask you to confirm before anything is trusted.
+                </Text>
+              )}
+              {trust.isError && !cancelled(trust.error) && (
                 <MessageBar intent="error" role="alert">
                   <MessageBarBody>{trust.error.message}</MessageBarBody>
                 </MessageBar>

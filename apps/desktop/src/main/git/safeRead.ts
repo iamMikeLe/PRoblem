@@ -16,12 +16,47 @@ import { AppFailure } from "../errors.ts";
  * (`checkout_failed`) instead of being taken for "not there".
  */
 
+/**
+ * Text that came from a folder a review could write (a file name, a pointer) made safe to show:
+ * control characters (a newline, an escape) and bidirectional overrides are dropped, and it is cut
+ * at `max` characters.
+ */
+export function cleanText(text: string, max = 200): string {
+  // Control (\p{Cc}), format (\p{Cf}: zero-width and bidi marks) and line/paragraph separators.
+  const chars = Array.from(text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, ""));
+  return chars.length > max ? `${chars.slice(0, max).join("")}…` : chars.join("");
+}
+
+/** A refusal to run git; `what` is the short reason, kept to tell the user why a project was paused. */
+export class GitRefusal extends AppFailure {
+  readonly what: string;
+
+  constructor(what: string) {
+    super(
+      "checkout_failed",
+      `Refusing to run git in this folder: ${what}. Something changed its .git. For a review's own folder, close the review. For a project folder, check its .git yourself (config, hooks, and any file that points elsewhere), then choose "Trust this project's git again" in the project's settings; close a review that runs there first.`,
+    );
+    this.name = "GitRefusal";
+    this.what = what;
+  }
+}
+
 /** Refuses to run git. `what` says what looked wrong. */
 export function refuse(what: string): never {
-  throw new AppFailure(
-    "checkout_failed",
-    `Refusing to run git in this folder: ${what}. Something changed its .git. For a review's own folder, close the review. For a project folder, check its .git yourself (config, hooks, and any file that points elsewhere), then choose "Trust this project's git again" in the project's settings; close a review that runs there first.`,
-  );
+  throw new GitRefusal(cleanText(what, 400));
+}
+
+/**
+ * The short reason of a refusal, looking through the causes a wrapper added (the project's name);
+ * `null` for anything else.
+ */
+export function pauseReason(error: unknown): string | null {
+  let current: unknown = error;
+  for (let depth = 0; depth < 5 && current instanceof Error; depth++) {
+    if (current instanceof GitRefusal) return current.what;
+    current = current.cause;
+  }
+  return null;
 }
 
 /**

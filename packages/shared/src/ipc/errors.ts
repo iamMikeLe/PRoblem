@@ -25,6 +25,7 @@ export const AppErrorCodeSchema = z.enum([
   "local_changes",
   "checkout_busy",
   "checkout_failed",
+  "trust_cancelled",
   "review_not_found",
   "project_has_reviews",
   "ignored_files_at_risk",

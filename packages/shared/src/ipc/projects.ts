@@ -47,6 +47,10 @@ export const TrustPreviewSchema = z.strictObject({
   found: GitDirsSchema.nullable(),
   /** Why trusting is not possible right now (a review runs there, the folder looks wrong). */
   problem: z.string().nullable(),
+  /** Why PRoblem paused git in the project, and when; `null` when it is not paused. */
+  pause: z
+    .strictObject({ reason: z.string().max(2000).nullable(), at: z.string().nullable() })
+    .nullable(),
 });
 export type TrustPreview = z.infer<typeof TrustPreviewSchema>;
 
@@ -64,8 +68,10 @@ export const projectsContract = {
     output: z.array(z.string()),
   },
   /**
-   * The user checked the folder's `.git` and trusts it again: re-reads the git dirs, records them
-   * and lifts the quarantine. Refused while an in-place review is open.
+   * The user checked the folder's `.git` and trusts it again: re-reads the git dirs, then the main
+   * process asks for a native confirmation (the renderer cannot answer it), and only on "trust"
+   * records them and lifts the quarantine. Cancelling fails with `trust_cancelled`; the pause stays.
+   * Refused while an in-place review is open or another confirmation is pending.
    */
   "projects:trustGit": {
     input: z.strictObject({ projectId: ProjectIdSchema }),

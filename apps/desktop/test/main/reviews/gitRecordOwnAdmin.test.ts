@@ -10,10 +10,13 @@ import {
 } from "node:fs";
 import { join, relative } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { gitTreeFingerprint } from "../../../src/main/git/gitTree.ts";
+import { gitTreeListing, listingFingerprint } from "../../../src/main/git/gitTree.ts";
 import { runGit } from "../../../src/main/git/repo.ts";
 import { git } from "../gitFixture.ts";
 import { failureCode, useReviewHarness } from "./reviewHarness.ts";
+
+const fingerprint = (dir: string, skip?: ReadonlySet<string>) =>
+  listingFingerprint(gitTreeListing(dir, skip));
 
 // Issue #53, round 5: the registration of PRoblem's own isolated review inside the project's
 // `.git` is held against what `git worktree add` wrote, instead of being skipped. Scripts only
@@ -86,10 +89,10 @@ describe("the registration of an open isolated review", () => {
   it("a rewritten gitdir refuses the in-place close and the isolated review", async () => {
     const isolated = await h.reviews.create(h.request());
     const inPlace = await h.reviews.create(h.request({ isolated: false }));
-    const before = gitTreeFingerprint(join(h.fx.repo, ".git"), new Set([admin(isolated.id)]));
+    const before = fingerprint(join(h.fx.repo, ".git"), new Set([admin(isolated.id)]));
     writeFileSync(admin(isolated.id, "gitdir"), `${join(h.dir, "elsewhere", ".git")}\n`);
     // Control: the tree hash that skips the registration does not see it.
-    expect(gitTreeFingerprint(join(h.fx.repo, ".git"), new Set([admin(isolated.id)]))).toBe(before);
+    expect(fingerprint(join(h.fx.repo, ".git"), new Set([admin(isolated.id)]))).toBe(before);
 
     await refusedOnBothSides(inPlace.id, isolated.id);
   });
@@ -118,12 +121,13 @@ describe("the registration of an open isolated review", () => {
     expect(await failureCode(() => h.reviews.repo(isolated.id))).toBe("checkout_failed");
   });
 
-  it("closing it after a rewritten gitdir says the folder is still there", async () => {
+  it("closing it after a rewritten gitdir still removes the folder", async () => {
     const isolated = await h.reviews.create(h.request());
     writeFileSync(admin(isolated.id, "gitdir"), `${join(h.dir, "elsewhere", ".git")}\n`);
     const { note } = await h.reviews.close(isolated.id);
-    expect(note).toBe(`The worktree was not removed. Delete ${isolated.workdir} yourself.`);
-    expect(existsSync(isolated.workdir)).toBe(true);
+    // git misses the folder and still reports success; PRoblem then deletes its own folder.
+    expect(note).toBeNull();
+    expect(existsSync(isolated.workdir)).toBe(false);
   });
 });
 

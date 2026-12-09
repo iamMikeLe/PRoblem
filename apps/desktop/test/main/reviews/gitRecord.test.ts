@@ -45,6 +45,7 @@ describe("the git dirs recorded for a review", () => {
       worktreeConfig: "absent",
       ident: null,
       files: null,
+      filesList: null,
     });
     // The worktree's .git file says the same.
     expect(readFileSync(join(review.workdir, ".git"), "utf8").trim()).toBe(

@@ -7,12 +7,11 @@ import type { ActivityService } from "../activity/service.ts";
 import { assertSandboxablePath } from "../claude/reviewOptions.ts";
 import { AppFailure, type Logger } from "../errors.ts";
 import type { GhClient } from "../git/gh.ts";
-import { gitDirConfigWorktree } from "../git/pointer.ts";
 import { listBranches, mergeBase, resolveBaseCommit } from "../git/refs.ts";
-import { type GitRepo, readGitDirs } from "../git/repo.ts";
-import { addWorktree, removeWorktree, stillThere } from "../git/worktree.ts";
+import type { GitRepo } from "../git/repo.ts";
+import { pauseReason } from "../git/safeRead.ts";
 import { isUniqueViolation, listProjects } from "../projects/repository.ts";
-import { checkOutInPlace, restoreProjectFolder, undoCheckout } from "./checkout.ts";
+import { addIsolated, checkOutInPlace, restoreProjectFolder, undoCheckout } from "./checkout.ts";
 import { openRecord, projectOrFail, type ReviewContext, shortSha } from "./context.ts";
 import {
   type GitRecord,
@@ -21,6 +20,7 @@ import {
   quarantineProjectsUnder,
 } from "./gitRecord.ts";
 import { pinProjectFolder, projectGit, reviewGit } from "./guard.ts";
+import { isOwnFolder, leftoverNote, removeOwnFolder, sweepLeftovers } from "./leftovers.ts";
 import { createCheckoutQueue } from "./queue.ts";
 import { refreshReview } from "./refresh.ts";
 import { insertReview, listOpenReviews, markReviewClosed } from "./repository.ts";
@@ -57,6 +57,11 @@ export interface ReviewService {
    * when it is back); one that is there but fails its checks is paused.
    */
   recordGitBaselines(): Promise<void>;
+  /**
+   * Removes the folders of closed isolated reviews that an earlier close could not remove (ADR
+   * 0022). Run once at startup after `recordGitBaselines`; failures are logged.
+   */
+  sweepLeftovers(): Promise<void>;
   /** Fetches the review's branch or pull request and compares its head (ADR 0013). */
   checkUpdate(id: string): Promise<UpdateCheck>;
   /**
@@ -77,6 +82,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
   // In-place reviews of one project share its checkout: starts, closes, refreshes and background
   // checks of a project run one at a time.
   const serialized = createCheckoutQueue();
+  const leftovers = { db, worktreesDir: deps.worktreesDir, log };
   const checkInBackground = createBackgroundChecker(ctx, serialized);
 
   async function create(input: CreateReviewRequest): Promise<Review> {
@@ -108,29 +114,7 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
         await mkdir(parent, { recursive: true, mode: 0o700 });
         workdir = join(await realpath(parent), id);
         assertSandboxablePath(workdir);
-        try {
-          await addWorktree(projectRepo, workdir, head.headSha);
-          // git has just written the worktree's `.git`: record what it points at, and make sure
-          // it is the worktree git made for this folder, inside the project's own git dir.
-          const common = (await readGitDirs(projectRepo)).commonDir;
-          const dirs = await readGitDirs(workdir);
-          if (dirs.commonDir !== common || dirs.gitDir !== join(common, "worktrees", id)) {
-            throw new AppFailure(
-              "checkout_failed",
-              "The new worktree does not use the project's repository",
-            );
-          }
-          record = {
-            ...dirs,
-            worktreeConfig: gitDirConfigWorktree(dirs.gitDir),
-            ident: null,
-            files: null,
-          };
-        } catch (error) {
-          // A killed `worktree add` leaves a half-built folder and git's record of it.
-          await undoCheckout(log, projectRepo, true, workdir, null);
-          throw error;
-        }
+        record = await addIsolated(log, projectRepo, workdir, id, head.headSha);
         target = projectRepo;
       } else {
         assertSandboxablePath(workdir);
@@ -201,16 +185,10 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
       let paused = false;
       try {
         if (review.isolated) {
-          // Defense in depth: only ever delete `<worktreesDir>/<projectId>/<reviewId>`.
-          const parent = await realpath(deps.worktreesDir).catch(() => deps.worktreesDir);
-          if (review.workdir !== join(parent, review.projectId, review.id)) {
+          if (!(await isOwnFolder(deps.worktreesDir, review))) {
             note = `Did not delete ${review.workdir}: it is not a PRoblem worktree.`;
-          } else {
-            await removeWorktree(await projectGit(db, project), review.workdir);
-            // A rewritten registration makes git miss the folder and still report success.
-            if (await stillThere(review.workdir)) {
-              note = `The worktree was not removed. Delete ${review.workdir} yourself.`;
-            }
+          } else if (!(await removeOwnFolder(leftovers, project, review))) {
+            note = leftoverNote(review.workdir);
           }
         } else {
           let target: GitRepo;
@@ -220,10 +198,17 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
             // Whatever went wrong, the folder's `.git` cannot be vouched for (fail closed): no
             // git runs there, nor in a project whose git dir lies under this one, until the user
             // has looked and trusts it again.
-            quarantineProject(db, project.id);
+            const why = pauseReason(error) ?? "it could not be checked";
+            quarantineProject(db, project.id, `Closing the review that ran there found: ${why}`);
             paused = true;
             const dir = record.git?.commonDir ?? getProjectGit(db, project.id)?.commonDir;
-            if (dir) quarantineProjectsUnder(db, dir);
+            if (dir) {
+              quarantineProjectsUnder(
+                db,
+                dir,
+                `Closing a review in a project that shares this repository found: ${why}`,
+              );
+            }
             throw error;
           }
           note = await restoreProjectFolder(target, review, restoreBranch);
@@ -234,13 +219,16 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
         const trustAgain =
           "PRoblem paused git in the project: check its .git, then choose \"Trust this project's git again\" in the project's settings.";
         if (review.isolated) {
-          note = `The worktree could not be removed (${detail}). Delete ${review.workdir} yourself.`;
+          note = leftoverNote(review.workdir, detail);
         } else if (paused && error instanceof AppFailure && error.code === "path_not_found") {
           note = `The project folder is not there, so it could not be switched back. ${trustAgain}`;
         } else {
           note = `The project folder could not be switched back (${detail}).${paused ? ` ${trustAgain}` : ""}`;
         }
       }
+      // Folders that earlier closes of this project could not remove (the review itself is still
+      // open here, so its own folder is not swept twice).
+      await sweepLeftovers(leftovers, project.id);
       markReviewClosed(db, id, now());
       log.info("review closed", { id });
       return { note };
@@ -267,7 +255,14 @@ export function createReviewService(deps: ReviewServiceDeps): ReviewService {
     }
   }
 
+  async function sweepAll(): Promise<void> {
+    for (const project of listProjects(db)) {
+      await serialized(project.id, () => sweepLeftovers(leftovers, project.id));
+    }
+  }
+
   return {
+    sweepLeftovers: sweepAll,
     checkUpdate: (id) => checkUpdate(ctx, id),
     checkInBackground,
     refresh: (id) => refreshReview(ctx, serialized, id),

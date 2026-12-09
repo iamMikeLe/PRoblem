@@ -4,7 +4,8 @@ import { isAbsolute, join, relative } from "node:path";
 import { AppFailure } from "../errors.ts";
 import { assertOwnAdminDir } from "./adminDir.ts";
 import { isDotGitName } from "./dotGit.ts";
-import { gitTreeFingerprint } from "./gitTree.ts";
+import { gitTreeListing, listingFingerprint } from "./gitTree.ts";
+import { describeListingChange } from "./listingDiff.ts";
 import { exists, fileHash, followPointer, readRegular, refuse } from "./safeRead.ts";
 
 /**
@@ -53,12 +54,15 @@ export function gitDirIdentity(gitDir: string): string {
 }
 
 /**
- * Every config-bearing file under the common dir, hashed (see `gitTreeFingerprint`), leaving out
- * the registrations in `skip` (PRoblem's own isolated reviews).
+ * Every config-bearing file under the common dir, hashed (see `gitTreeListing`), leaving out the
+ * registrations in `skip` (PRoblem's own isolated reviews). The listing is kept next to its hash
+ * so a later mismatch can say which file changed.
  */
-export function gitFilesFingerprint(commonDir: string, skip?: ReadonlySet<string>): string {
-  return gitTreeFingerprint(commonDir, skip);
+export function gitFilesListing(commonDir: string, skip?: ReadonlySet<string>): string[] {
+  return gitTreeListing(commonDir, skip);
 }
+
+export { listingFingerprint };
 
 /**
  * The `config.worktree` of a worktree's own git dir (`<common>/worktrees/<name>`): hash or
@@ -74,7 +78,9 @@ function folderGitDir(folder: string): string {
   const stat = lstatSync(dotGit, { throwIfNoEntry: false });
   if (!stat) return refuse("it has no .git");
   if (stat.isSymbolicLink()) return refuse("its .git is a symbolic link");
-  return stat.isDirectory() ? join(realpathSync(folder), ".git") : pointerTarget(folder, dotGit);
+  return stat.isDirectory()
+    ? join(realpathSync.native(folder), ".git")
+    : pointerTarget(folder, dotGit);
 }
 
 /**
@@ -91,7 +97,12 @@ export function assertDirsMatchFolder(
   const commonFile = join(leads, "commondir");
   let common = leads;
   if (!own && exists(commonFile)) {
-    common = followPointer(leads, readRegular(commonFile, "commondir").toString("utf8").trim());
+    common = followPointer(
+      leads,
+      readRegular(commonFile, "commondir")
+        .toString("utf8")
+        .replace(/[\r\n]+$/, ""),
+    );
   }
   if (dirs.gitDir !== leads || dirs.commonDir !== common) {
     refuse("git found another repository than its .git leads to");
@@ -105,14 +116,22 @@ export function assertRecordedIdentity(
     commonDir: string;
     ident?: string | null;
     files?: string | null;
+    /** The listing `files` is the hash of, to name what changed. */
+    filesList?: string[] | null;
   },
   skip?: ReadonlySet<string>,
 ): void {
   if (record.ident && gitDirIdentity(record.gitDir) !== record.ident) {
     refuse("its git dir was replaced");
   }
-  if (record.files && gitFilesFingerprint(record.commonDir, skip) !== record.files) {
-    refuse("a config or attributes file in the repository's git dir changed");
+  if (record.files) {
+    const now = gitFilesListing(record.commonDir, skip);
+    if (listingFingerprint(now) !== record.files) {
+      const what = record.filesList ? describeListingChange(record.filesList, now) : "";
+      refuse(
+        `a config or attributes file in the repository's git dir changed${what ? ` (${what})` : ""}`,
+      );
+    }
   }
 }
 
@@ -135,7 +154,7 @@ export function assertPlainProjectFolder(
   if (!exists(dotGit)) refuse("it has no .git");
   const stat = lstatSync(dotGit);
   if (stat.isSymbolicLink()) refuse("its .git is a symbolic link");
-  const real = realpathSync(folder);
+  const real = realpathSync.native(folder);
   if (stat.isDirectory()) {
     if (exists(join(dotGit, "commondir"))) refuse(".git/commondir exists");
     const now = worktreeConfigFingerprint(folder);

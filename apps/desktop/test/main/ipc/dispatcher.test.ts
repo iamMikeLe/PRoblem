@@ -23,7 +23,7 @@ function handlers(overrides: Partial<IpcHandlers> = {}): IpcHandlers {
     "projects:remove": () => null,
     "projects:branches": () => [],
     "projects:trustGit": () => project,
-    "projects:trustPreview": () => ({ recorded: null, found: null, problem: null }),
+    "projects:trustPreview": () => ({ recorded: null, found: null, problem: null, pause: null }),
     "reviews:list": () => [],
     "reviews:create": () => {
       throw new Error("not used");

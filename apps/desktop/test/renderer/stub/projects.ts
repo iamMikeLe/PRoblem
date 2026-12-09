@@ -55,7 +55,7 @@ export const projectsHandlers = {
     if (!project) return fail({ code: "project_not_found", message: "Project not found" });
     if (state.trustPreviewError) return fail(state.trustPreviewError);
     const dirs = { gitDir: `${project.path}/.git`, commonDir: `${project.path}/.git` };
-    return ok(state.trustPreview ?? { recorded: dirs, found: dirs, problem: null });
+    return ok(state.trustPreview ?? { recorded: dirs, found: dirs, problem: null, pause: null });
   },
   "dialog:pickFolder": ({ state }) => ok(state.pickedFolder),
   "projects:branches": ({ state }) => ok(state.branches),
