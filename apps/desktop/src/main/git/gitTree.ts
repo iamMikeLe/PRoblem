@@ -100,16 +100,16 @@ function hookLines(dir: string, root: string): string[] {
 }
 
 /**
- * One hash of every config-bearing file under a git dir (`config`, `config.worktree`,
- * `info/attributes`, `commondir` and `gitdir` in it, in `worktrees/*` and in `modules/**`, and
- * `hooks/` in the git dir and `modules/**`): a stable, sorted listing of the files that exist with
- * their content hashes, so adding, removing or editing one changes it. Another git dir inside it
- * can be as dangerous as the one in use (a sibling worktree's `config.worktree`, a submodule's
- * `config`). `skip` names worktree registrations to leave out (those of PRoblem's own isolated
- * reviews, which check their own). Refuses on anything it cannot read or that is not what it
- * should be (a linked `info`, a file with other links).
+ * Every config-bearing file under a git dir (`config`, `config.worktree`, `info/attributes`,
+ * `commondir` and `gitdir` in it, in `worktrees/*` and in `modules/**`, and `hooks/` in the git dir
+ * and `modules/**`) as a sorted listing: one entry per file that exists, `name\0` and its content
+ * hash (hooks also carry their mode), so adding, removing or editing one changes it. Another git
+ * dir inside it can be as dangerous as the one in use (a sibling worktree's `config.worktree`, a
+ * submodule's `config`). `skip` names worktree registrations to leave out (those of PRoblem's own
+ * isolated reviews, which check their own). Refuses on anything it cannot read or that is not what
+ * it should be (a linked `info`, a file with other links).
  */
-export function gitTreeFingerprint(gitDir: string, skip: ReadonlySet<string> = new Set()): string {
+export function gitTreeListing(gitDir: string, skip: ReadonlySet<string> = new Set()): string[] {
   const lines: string[] = [];
   for (const { path: dir, hooks } of gitDirsUnder(gitDir, skip)) {
     const info = join(dir, "info");
@@ -122,5 +122,9 @@ export function gitTreeFingerprint(gitDir: string, skip: ReadonlySet<string> = n
     }
     if (hooks) lines.push(...hookLines(dir, gitDir));
   }
-  return sha256(lines.sort().join("\n"));
+  return lines.sort();
 }
+
+/** The one hash over a listing; what the review row's `git_files` holds. */
+export const listingFingerprint = (listing: readonly string[]): string =>
+  sha256(listing.join("\n"));

@@ -41,7 +41,12 @@ describe("checking for new commits and refreshing a review", () => {
     git(dir, "clone", "-q", join(dir, "origin.git"), other);
     git(other, "checkout", "-q", "feature");
     db = openDatabase(":memory:");
-    project = await createProjectService({ db, home: dir, log: silentLogger }).create({
+    project = await createProjectService({
+      db,
+      home: dir,
+      log: silentLogger,
+      confirmTrust: async () => true,
+    }).create({
       path: fx.repo,
     });
     activity = createActivityService({ db, broadcast: () => {}, log: silentLogger });

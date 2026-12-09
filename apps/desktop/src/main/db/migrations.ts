@@ -219,4 +219,26 @@ export const migrations: readonly Migration[] = [
       CREATE TABLE quarantined_paths (path TEXT PRIMARY KEY) WITHOUT ROWID;
     `,
   },
+  {
+    version: 13,
+    name: "pause_reason_and_files_list",
+    sql: `
+      -- Why a project was paused and when (shown when the user is asked to trust it again). NULL
+      -- for a pause from before this migration: the dialog then says PRoblem kept no reason.
+      ALTER TABLE quarantined_paths ADD COLUMN reason TEXT;
+      ALTER TABLE quarantined_paths ADD COLUMN paused_at TEXT;
+      -- The project's recorded dirs when it was paused, so removing the project does not forget
+      -- what the pause covers (a submodule or linked worktree of it cannot be added instead).
+      ALTER TABLE quarantined_paths ADD COLUMN git_dir TEXT;
+      ALTER TABLE quarantined_paths ADD COLUMN git_common_dir TEXT;
+      -- Pauses from before this migration take the dirs their project has recorded now.
+      UPDATE quarantined_paths SET
+        git_dir = (SELECT p.git_dir FROM projects p WHERE p.path = quarantined_paths.path),
+        git_common_dir = (SELECT p.git_common_dir FROM projects p WHERE p.path = quarantined_paths.path)
+      WHERE git_dir IS NULL;
+      -- In-place reviews: the entries the git_files hash was taken over, as a JSON array of
+      -- strings, so a mismatch can name the file that changed. NULL for older reviews.
+      ALTER TABLE reviews ADD COLUMN git_files_list TEXT;
+    `,
+  },
 ];

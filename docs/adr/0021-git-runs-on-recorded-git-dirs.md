@@ -99,10 +99,12 @@ on an identity check (below) and on the sandbox's `.git` deny.
   folder is missing does pause the project (fail closed), and the close note says so. `projectGit`
   refuses a paused project, naming it. The settings page of the project shows a warning and **Trust
   this project's git again** (`projects:trustGit`), behind a confirmation that says what to look at
-  (`config`, hooks, files that point elsewhere) and shows the git dir and common dir it would record
-  and whether they differ from the recorded ones (`projects:trustPreview`, read-only). It re-reads
-  the folder like add does (not while an in-place review is open), records the new dirs and lifts
-  the pause. Nothing else lifts it, and the one-time backfill never does.
+  (`config`, hooks, files that point elsewhere), why the project was paused and the git dir and
+  common dir it would record and whether they differ from the recorded ones (`projects:trustPreview`,
+  read-only). It re-reads the folder like add does (not while an in-place review is open), asks for
+  a native confirmation in the main process, records the new dirs and lifts the pause. Nothing else
+  lifts it, and the one-time backfill never does. The confirmation, the reasons and the file named
+  in a mismatch are in ADR 0022.
 - **Safety net, stricter.** Before each use the guard still checks `.git`: an isolated review's
   file must be a plain file with one link pointing at exactly the recorded dir (synchronous, no
   git call). Files a review could replace are read without blocking and only if regular: a FIFO

@@ -47,7 +47,12 @@ export function useReviewHarness(): ReviewHarness {
     ({ dir, cleanup } = await makeTempDir());
     fx = makeGitHubFixture(dir);
     db = openDatabase(":memory:");
-    projects = createProjectService({ db, home: dir, log: silentLogger });
+    projects = createProjectService({
+      db,
+      home: dir,
+      log: silentLogger,
+      confirmTrust: async () => true,
+    });
     project = await projects.create({ path: fx.repo });
     gh = {
       viewPullRequest: vi.fn(async () => ({

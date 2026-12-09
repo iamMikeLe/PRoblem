@@ -13,7 +13,7 @@ import {
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runGit } from "../../../src/main/git/repo.ts";
-import { getProjectGit } from "../../../src/main/reviews/gitRecord.ts";
+import { getProjectGit, quarantineProject } from "../../../src/main/reviews/gitRecord.ts";
 import { git } from "../gitFixture.ts";
 import { failureCode, useReviewHarness } from "./reviewHarness.ts";
 
@@ -118,6 +118,7 @@ describe("the project folder after an in-place review", () => {
 
     it("trusting again is refused while an in-place review is open, and for unknown projects", async () => {
       const review = await h.reviews.create(h.request({ isolated: false }));
+      quarantineProject(h.db, h.project.id, "test");
       expect(await failureCode(() => h.projects.trustGit(h.project.id))).toBe(
         "project_has_reviews",
       );

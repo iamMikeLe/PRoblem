@@ -17,7 +17,7 @@ import {
   assertNoNestedGit,
   assertPlainProjectFolder,
   assertWorktreePointer,
-  gitFilesFingerprint,
+  gitFilesListing,
   worktreeConfigFingerprint,
 } from "../../../src/main/git/pointer.ts";
 import { readGitDirs } from "../../../src/main/git/repo.ts";
@@ -210,6 +210,49 @@ describe("git pointer checks", () => {
     expect(() => assertDirsMatchFolder(repo, plain)).not.toThrow();
   });
 
+  describe("a commondir is read as git reads it", () => {
+    const commondir = () => join(recorded, "commondir");
+
+    it("keeps trailing spaces: a folder named `.git ` is not `.git`", async () => {
+      const dirs = await readGitDirs(wt);
+      // A real folder next to `.git`, whose name differs only by a trailing space.
+      cpSync(join(repo, ".git"), join(repo, ".git "), { recursive: true });
+      writeFileSync(commondir(), `${join(realpathSync(repo), ".git ")}\n`);
+      expect(() => assertDirsMatchFolder(wt, dirs)).toThrow(/another repository/);
+    });
+
+    it("strips only the line ending: CRLF is accepted", async () => {
+      const dirs = await readGitDirs(wt);
+      writeFileSync(commondir(), "../..\r\n");
+      expect(() => assertDirsMatchFolder(wt, dirs)).not.toThrow();
+    });
+
+    it("follows a link before `..`, as git does", async () => {
+      const dirs = await readGitDirs(wt);
+      const fake = join(repo, "fake");
+      mkdirSync(join(fake, "sub"), { recursive: true });
+      cpSync(join(repo, ".git"), join(fake, ".git"), { recursive: true });
+      symlinkSync(join(fake, "sub"), join(repo, "lnk"));
+      // `<repo>/lnk/../.git` is `<repo>/fake/.git` to git, and `<repo>/.git` if `..` is folded.
+      writeFileSync(commondir(), `${realpathSync(repo)}/lnk/../.git\n`);
+      expect(() => assertDirsMatchFolder(wt, dirs)).toThrow(/another repository/);
+    });
+  });
+
+  it("follows a project folder given with a link before `..` to where git goes", () => {
+    const fake = join(dir, "fake");
+    mkdirSync(join(fake, "sub"), { recursive: true });
+    mkdirSync(join(fake, "repo"));
+    initRepo(join(fake, "repo"));
+    symlinkSync(join(fake, "sub"), join(dir, "lnk"));
+    const expected = join(realpathSync(repo), ".git");
+    // Read as text this is `<dir>/repo`, the recorded project; git ends up in `fake/repo`.
+    expect(() => assertPlainProjectFolder(`${dir}/lnk/../repo`, undefined, expected)).toThrow(
+      /not the one it was trusted with/,
+    );
+    expect(() => assertPlainProjectFolder(repo, undefined, expected)).not.toThrow();
+  });
+
   describe("files a review could replace with a FIFO (reading one would block)", () => {
     const fifo = (path: string) => execFileSync("mkfifo", [path]);
 
@@ -219,11 +262,11 @@ describe("git pointer checks", () => {
       rmSync(join(repo, ".git", "config.worktree"));
       mkdirSync(join(repo, ".git", "info"), { recursive: true });
       fifo(join(repo, ".git", "info", "attributes"));
-      expect(() => gitFilesFingerprint(join(repo, ".git"))).toThrow(/not a regular file/);
+      expect(() => gitFilesListing(join(repo, ".git"))).toThrow(/not a regular file/);
       rmSync(join(repo, ".git", "info", "attributes"));
       rmSync(join(repo, ".git", "config"));
       fifo(join(repo, ".git", "config"));
-      expect(() => gitFilesFingerprint(join(repo, ".git"))).toThrow(/not a regular file/);
+      expect(() => gitFilesListing(join(repo, ".git"))).toThrow(/not a regular file/);
       rmSync(join(wt, ".git"));
       fifo(join(wt, ".git"));
       expect(() => assertPlainProjectFolder(wt)).toThrow(/not a regular file/);

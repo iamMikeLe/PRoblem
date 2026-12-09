@@ -12,11 +12,12 @@ import {
   assertWorktreePointer,
   gitDirConfigWorktree,
   gitDirIdentity,
-  gitFilesFingerprint,
+  gitFilesListing,
+  listingFingerprint,
   worktreeConfigFingerprint,
 } from "../git/pointer.ts";
-import { type PinnedRepo, readGitDirs } from "../git/repo.ts";
-import { exists } from "../git/safeRead.ts";
+import { GitCommandError, GitUnavailableError, type PinnedRepo, readGitDirs } from "../git/repo.ts";
+import { exists, pauseReason } from "../git/safeRead.ts";
 import {
   backfillProjectGit,
   type GitRecord,
@@ -63,6 +64,18 @@ function ownRegistrations(db: DatabaseSync, commonDir: string): Set<string> {
     assertOwnAdminDir(dir, own);
     skip.add(dir);
   }
+  // A closed review's registration can outlive its close (a folder that could not be removed);
+  // the sweep that finally prunes it must not look like a change to a baseline taken meanwhile.
+  // One that no longer holds what PRoblem wrote is not skipped: the baseline hashes it.
+  for (const [dir, own] of openIsolatedWorktrees(db, true)) {
+    if (own.commonDir !== commonDir || !lstatSync(dir, { throwIfNoEntry: false })) continue;
+    try {
+      assertOwnAdminDir(dir, own);
+      skip.add(dir);
+    } catch (error) {
+      if (!(error instanceof AppFailure)) throw error;
+    }
+  }
   return skip;
 }
 
@@ -78,11 +91,13 @@ export async function pinProjectFolder(
   const dirs = await readGitDirs(root);
   assertDirsMatchFolder(root, dirs);
   const skip = db ? ownRegistrations(db, dirs.commonDir) : undefined;
+  const filesList = gitFilesListing(dirs.commonDir, skip);
   const record: GitRecord = {
     ...dirs,
     worktreeConfig: worktreeConfigFingerprint(root) ?? null,
     ident: gitDirIdentity(dirs.gitDir),
-    files: gitFilesFingerprint(dirs.commonDir, skip),
+    files: listingFingerprint(filesList),
+    filesList,
   };
   // Once more with what was just recorded: nothing changed while git was asked.
   assertPlainProjectFolder(root, record.worktreeConfig ?? undefined, record.gitDir);
@@ -154,7 +169,11 @@ export async function projectGit(db: DatabaseSync, project: ProjectFolder): Prom
     } catch (error) {
       // Its first recording failed its checks: the notice says to trust it again, so offer that.
       if (error instanceof AppFailure && error.code === "checkout_failed") {
-        quarantineProject(db, project.id);
+        quarantineProject(
+          db,
+          project.id,
+          `Its first check failed: ${pauseReason(error) ?? "the folder could not be checked"}`,
+        );
       }
       return refused(error);
     }
@@ -166,7 +185,11 @@ export async function projectGit(db: DatabaseSync, project: ProjectFolder): Prom
   } catch (error) {
     // It no longer matches what the project was added with (a re-clone, a restore, a changed
     // `.git`): paused, so the project's settings offer "Trust this project's git again".
-    quarantineProject(db, project.id);
+    quarantineProject(
+      db,
+      project.id,
+      `The folder no longer matches what it was trusted with: ${pauseReason(error) ?? "it could not be checked"}`,
+    );
     return refused(error);
   }
   const open = findOpenInPlaceRecord(db, project.id);
@@ -215,6 +238,7 @@ async function recordIsolated(
     worktreeConfig: gitDirConfigWorktree(gitDir),
     ident: null,
     files: null,
+    filesList: null,
   };
   saveReviewGit(db, review.id, saved);
   return saved;
@@ -233,7 +257,19 @@ async function recordLegacyIsolated(
   for (const review of listOpenReviews(db)) {
     if (!review.isolated || review.projectId !== project.id) continue;
     if (getReviewRecord(db, review.id)?.git) continue;
-    await recordIsolated(db, review, projectRepo).catch(() => undefined);
+    await recordIsolated(db, review, projectRepo).catch((error: unknown) => {
+      // Set aside: a refused folder (it refuses again on its own use) and a git that could not
+      // run or answer (transient). Anything else, such as a locked database, is real.
+      if (
+        !(
+          error instanceof AppFailure ||
+          error instanceof GitCommandError ||
+          error instanceof GitUnavailableError
+        )
+      ) {
+        throw error;
+      }
+    });
   }
 }
 

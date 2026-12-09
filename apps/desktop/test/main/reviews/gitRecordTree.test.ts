@@ -159,6 +159,7 @@ describe("a project that no longer matches its record, and a quarantine that sta
       recorded: { gitDir: dirs, commonDir: dirs },
       found: { gitDir: dirs, commonDir: dirs },
       problem: null,
+      pause: null,
     });
     const review = await h.reviews.create(h.request({ isolated: false }));
     await expect(h.projects.trustPreview(h.project.id)).resolves.toMatchObject({
@@ -179,7 +180,7 @@ describe("a project that no longer matches its record, and a quarantine that sta
     h.db
       .prepare("UPDATE projects SET git_dir = NULL, git_common_dir = NULL, git_ident = NULL")
       .run();
-    quarantineProject(h.db, h.project.id);
+    quarantineProject(h.db, h.project.id, "test");
     backfillProjectGit(h.db, h.project.id, record);
     expect(getProjectGit(h.db, h.project.id)).toEqual(record);
     expect(isProjectQuarantined(h.db, h.project.id)).toBe(true);
@@ -189,7 +190,7 @@ describe("a project that no longer matches its record, and a quarantine that sta
   });
 
   it("removing and adding the project again keeps the quarantine of its path", async () => {
-    quarantineProject(h.db, h.project.id);
+    quarantineProject(h.db, h.project.id, "test");
     h.projects.remove(h.project.id);
     const again = await h.projects.create({ path: h.fx.repo });
     expect(again.gitQuarantined).toBe(true);

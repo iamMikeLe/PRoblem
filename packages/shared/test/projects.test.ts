@@ -72,13 +72,32 @@ describe("project contracts", () => {
     const { input, output } = ipcContract["projects:trustPreview"];
     expect(input.parse({ projectId: "p1" })).toEqual({ projectId: "p1" });
     const dirs = { gitDir: "/r/.git", commonDir: "/r/.git" };
-    expect(output.parse({ recorded: dirs, found: dirs, problem: null }).found).toEqual(dirs);
-    expect(output.parse({ recorded: null, found: null, problem: "Close it first" }).problem).toBe(
-      "Close it first",
+    expect(output.parse({ recorded: dirs, found: dirs, problem: null, pause: null }).found).toEqual(
+      dirs,
     );
-    expect(output.safeParse({ recorded: dirs, found: dirs }).success).toBe(false);
     expect(
-      output.safeParse({ recorded: { gitDir: "/x" }, found: null, problem: null }).success,
+      output.parse({ recorded: null, found: null, problem: "Close it first", pause: null }).problem,
+    ).toBe("Close it first");
+    expect(output.safeParse({ recorded: dirs, found: dirs, problem: null }).success).toBe(false);
+    expect(output.safeParse({ recorded: dirs, found: dirs, pause: null }).success).toBe(false);
+    expect(
+      output.safeParse({ recorded: { gitDir: "/x" }, found: null, problem: null, pause: null })
+        .success,
     ).toBe(false);
+  });
+
+  it("carries why a project was paused, or null when it is not paused", () => {
+    const { output } = ipcContract["projects:trustPreview"];
+    const base = { recorded: null, found: null, problem: null };
+    const pause = { reason: "its .git was replaced", at: "2026-12-09T10:00:00.000Z" };
+    expect(output.parse({ ...base, pause }).pause).toEqual(pause);
+    expect(output.parse({ ...base, pause: { reason: null, at: null } }).pause?.reason).toBeNull();
+    expect(
+      output.safeParse({ ...base, pause: { reason: "x".repeat(2001), at: null } }).success,
+    ).toBe(false);
+    expect(output.safeParse({ ...base, pause: { reason: "x", at: null, extra: 1 } }).success).toBe(
+      false,
+    );
+    expect(output.safeParse(base).success).toBe(false);
   });
 });

@@ -45,11 +45,12 @@ describe("closing a review", () => {
     expect(harness.reviews.list()).toEqual([]);
   });
 
-  it("still closes when the project folder has moved, and says what was left behind", async () => {
+  it("still closes when the project folder has moved, and deletes its own folder without git", async () => {
     const review = await harness.reviews.create(harness.request());
     await rename(harness.fx.repo, `${harness.fx.repo}-moved`);
     const { note } = await harness.reviews.close(review.id);
-    expect(note).toMatch(/worktree could not be removed/);
+    expect(note).toBeNull();
+    expect(existsSync(review.workdir)).toBe(false);
     expect(harness.reviews.list()).toEqual([]);
   });
 

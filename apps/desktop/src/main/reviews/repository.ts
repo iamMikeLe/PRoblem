@@ -122,7 +122,7 @@ export function insertReview(
 ): void {
   const pr = review.source.kind === "pull-request" ? review.source : undefined;
   db.prepare(
-    `INSERT INTO reviews (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)`,
+    `INSERT INTO reviews (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
   ).run(
     review.id,
     review.projectId,
@@ -151,6 +151,7 @@ export function insertReview(
     git?.worktreeConfig ?? null,
     git?.ident ?? null,
     git?.files ?? null,
+    git?.filesList ? JSON.stringify(git.filesList) : null,
   );
 }
 
