@@ -123,14 +123,6 @@ export async function stillThere(path: string): Promise<boolean> {
   }
 }
 
-/** Re-links a worktree whose folder was moved (both git's record and the folder's `.git` file). */
-export async function repairWorktree(root: GitRepo, dir: string): Promise<void> {
-  await runGit(root, ["worktree", "repair", "--end-of-options", dir], {
-    noHooks: true,
-    unattended: true,
-  });
-}
-
 /** Checks out `target` (a SHA to detach at, or a branch to return to) in the project checkout. */
 export async function checkout(
   root: GitRepo,

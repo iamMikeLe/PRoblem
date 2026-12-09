@@ -228,6 +228,23 @@ describe("review permission gate", () => {
       expect(gate("Write", { file_path: "docs/new.md" })).toEqual({ kind: "allow" });
     });
 
+    it("never trusts a path with a .. segment, even when it resolves back inside the folder", () => {
+      const outside = join(root, "outside");
+      mkdirSync(join(workdir, "src", "nested"), { recursive: true });
+      mkdirSync(outside);
+      writeFileSync(join(workdir, "a.txt"), "");
+      symlinkSync(outside, join(workdir, "lnk"));
+      for (const path of ["lnk/../x", "src/../a.txt"]) {
+        expect(gate("Read", { file_path: path }), path).toMatchObject({ kind: "ask" });
+      }
+      fixMode = true;
+      for (const path of ["lnk/../x", "src/../a.txt"]) {
+        expect(gate("Edit", { file_path: path }), path).toMatchObject({ kind: "deny" });
+        expect(gate("Write", { file_path: path }), path).toMatchObject({ kind: "deny" });
+      }
+      expect(gate("Read", { file_path: "src/nested/a.txt" })).toEqual({ kind: "allow" });
+    });
+
     it("allows only the exact command or path the user allowed for the review", () => {
       grants.push({ tool: "Bash", scope: "npm test" }, { tool: "Read", scope: "../secret.txt" });
       expect(gate("Bash", { command: "npm test" })).toEqual({ kind: "allow" });

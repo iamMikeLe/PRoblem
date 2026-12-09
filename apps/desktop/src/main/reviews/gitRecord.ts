@@ -77,12 +77,15 @@ export const REVIEW_GIT_COLUMNS =
   "git_dir, git_common_dir, worktree_config, git_ident, git_files, git_files_list";
 
 /**
- * The registrations (`<common dir>/worktrees/<id>`) of the open (or, with `closed`, the closed) isolated reviews, with what each
- * must still be. PRoblem itself writes them (`worktree add` copies `config.worktree` there,
- * `remove` deletes them), so an in-place review's baseline leaves them out once each has been
- * checked against that (`assertOwnAdminDir`).
+ * The registrations (`<common dir>/worktrees/<id>`) of the open isolated reviews (or, with
+ * `closed`, the closed ones), with what each must still be. PRoblem itself writes them
+ * (`worktree add` copies `config.worktree` there, `remove` deletes them), so an in-place review's
+ * baseline leaves them out once each has been checked against that (`assertOwnAdminDir`).
  */
-export function openIsolatedWorktrees(db: DatabaseSync, closed = false): Map<string, OwnWorktree> {
+export function isolatedWorktreeRecords(
+  db: DatabaseSync,
+  { closed = false }: { closed?: boolean } = {},
+): Map<string, OwnWorktree> {
   const rows = z
     .array(
       z.object({

@@ -106,13 +106,8 @@ channel, validated by `AppEventSchema`.
   settings; WAL mode
 - `worktrees/<project>/<review-id>/`: isolated checkouts
 
-The app was called ReviewRoom until 2026-11-18. On the first start after the rename,
-`main/legacy.ts` runs these steps once:
-- It moves `~/.reviewroom` (with `reviewroom.db` and its WAL files) to `~/.problem`.
-- It rewrites the reviews' folders and, for open isolated reviews, checks each worktree's `.git`
-  and runs `git worktree repair` with pinned git; a review that fails the check is logged and
-  left unrepaired.
-- It moves the UI's local storage out of the old `ReviewRoom` app folder.
+The app was called ReviewRoom until 2026-11-18. Its data is no longer migrated (the move was
+removed in #62).
 
 Pull request heads are now fetched to `refs/problem/pull/<n>`. Refs that earlier versions
 fetched to `refs/reviewroom/pull/<n>` stay in the repositories until deleted.
