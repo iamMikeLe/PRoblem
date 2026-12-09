@@ -46,7 +46,11 @@ function assertPlainTree(dir: string, root: string, seen = { n: 0 }): void {
  * `config.worktree`. `HEAD`, `index`, `logs/` and `info/sparse-checkout` change freely. It lies
  * inside the project's `.git`, which an in-place review could have written.
  */
-export function assertOwnAdminDir(dir: string, own: OwnWorktree): void {
+export function assertOwnAdminDir(
+  dir: string,
+  own: OwnWorktree,
+  { ignoreGitdir = false }: { ignoreGitdir?: boolean } = {},
+): void {
   if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
     refuse("its worktree's registration is not a folder");
   }
@@ -61,6 +65,11 @@ export function assertOwnAdminDir(dir: string, own: OwnWorktree): void {
     refuse("its worktree's commondir leads elsewhere");
   }
   const gitdirFile = join(dir, "gitdir");
+  // A review folder that moved: git's own `gitdir` still names the old place until it is repaired.
+  if (ignoreGitdir) {
+    assertConfigWorktree(dir, own);
+    return;
+  }
   if (!exists(gitdirFile)) refuse("its worktree's registration has no gitdir");
   // Absolute as PRoblem makes it; a relative one (`worktree.useRelativePaths`) must lead there.
   const gitdir = readRegular(gitdirFile, "gitdir").toString("utf8").replace(/\n$/, "");
@@ -68,6 +77,10 @@ export function assertOwnAdminDir(dir: string, own: OwnWorktree): void {
     ? gitdir === join(own.workdir, ".git")
     : followPointer(dir, gitdir) === join(own.workdir, ".git");
   if (!names) refuse("its worktree's gitdir names another folder");
+  assertConfigWorktree(dir, own);
+}
+
+function assertConfigWorktree(dir: string, own: OwnWorktree): void {
   if (
     own.worktreeConfig &&
     fileHash(join(dir, "config.worktree"), "config.worktree") !== own.worktreeConfig

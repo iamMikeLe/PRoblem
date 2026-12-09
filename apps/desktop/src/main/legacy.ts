@@ -3,6 +3,8 @@ import { join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import type { Logger } from "./errors.ts";
+import type { PinnedRepo } from "./git/repo.ts";
+import { assertMovedWorktree, legacyProjectGit } from "./reviews/legacyPin.ts";
 
 /**
  * The app was called ReviewRoom before it became PRoblem. On the first start after the rename,
@@ -42,13 +44,16 @@ export function migrateLegacyDataDir(
 
 /**
  * After the move: rewrites the reviews' folders under `from` to `to`, and repairs the git
- * worktree links of open isolated reviews (git records the old absolute path).
+ * worktree links of open isolated reviews (git records the old absolute path). Two passes: every
+ * folder is rewritten first, then each open isolated review is repaired on the project's recorded
+ * git dirs, and only if its `.git` file still points at the registration git made for it. The
+ * registration's own `gitdir` is stale at that point, so it is not compared.
  */
 export async function relocateReviews(
   db: DatabaseSync,
   from: string,
   to: string,
-  repair: (projectRoot: string, workdir: string) => Promise<void>,
+  repair: (repo: PinnedRepo, workdir: string) => Promise<void>,
   log: Logger,
 ): Promise<void> {
   const rows = z
@@ -58,28 +63,54 @@ export async function relocateReviews(
         workdir: z.string(),
         isolated: z.number(),
         closed_at: z.string().nullable(),
+        project_id: z.string(),
+        name: z.string(),
         root: z.string(),
+        worktree_config: z.string().nullable(),
       }),
     )
     .parse(
       db
         .prepare(
-          `SELECT r.id, r.workdir, r.isolated, r.closed_at, p.path AS root
+          `SELECT r.id, r.workdir, r.isolated, r.closed_at, p.id AS project_id, p.name, p.path AS root, r.worktree_config
            FROM reviews r JOIN projects p ON p.id = r.project_id`,
         )
         .all(),
     );
   const update = db.prepare("UPDATE reviews SET workdir = ? WHERE id = ?");
-  for (const row of rows) {
-    if (row.workdir !== from && !row.workdir.startsWith(`${from}/`)) continue;
-    const workdir = `${to}${row.workdir.slice(from.length)}`;
-    update.run(workdir, row.id);
-    if (row.isolated === 1 && row.closed_at === null) {
-      try {
-        await repair(row.root, workdir);
-      } catch (error) {
-        log.error("could not repair a moved worktree", { review: row.id, error });
+  const moved: {
+    id: string;
+    workdir: string;
+    worktreeConfig: string | null;
+    project: { id: string; name: string; path: string };
+  }[] = [];
+  db.exec("BEGIN");
+  try {
+    for (const row of rows) {
+      if (row.workdir !== from && !row.workdir.startsWith(`${from}/`)) continue;
+      const workdir = `${to}${row.workdir.slice(from.length)}`;
+      update.run(workdir, row.id);
+      if (row.isolated === 1 && row.closed_at === null) {
+        moved.push({
+          id: row.id,
+          workdir,
+          worktreeConfig: row.worktree_config,
+          project: { id: row.project_id, name: row.name, path: row.root },
+        });
       }
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  for (const { id, workdir, worktreeConfig, project } of moved) {
+    try {
+      const repo = await legacyProjectGit(db, project);
+      assertMovedWorktree(workdir, repo.commonDir, worktreeConfig);
+      await repair(repo, workdir);
+    } catch (error) {
+      log.error("could not repair a moved worktree", { review: id, error });
     }
   }
 }
