@@ -16,13 +16,11 @@ import { absolutePathOnly, loginShellPath } from "./env.ts";
 import { AppFailure, type Logger } from "./errors.ts";
 import { createFindingsService } from "./findings/service.ts";
 import { createGhClient } from "./git/gh.ts";
-import { repairWorktree } from "./git/worktree.ts";
 import { createGitHubService } from "./github/service.ts";
 import { createDispatcher } from "./ipc/dispatcher.ts";
 import { createHandlers } from "./ipc/handlers.ts";
 import { broadcast, registerIpc } from "./ipc/register.ts";
 import type { RendererSource } from "./ipc/trust.ts";
-import { migrateLegacyDataDir, moveFolder, relocateReviews } from "./legacy.ts";
 import { createProjectService } from "./projects/service.ts";
 import { TRUST_BUTTONS, type TrustRequest, trustDialogText } from "./projects/trustDialog.ts";
 import { createReviewService } from "./reviews/service.ts";
@@ -41,15 +39,6 @@ const log: Logger = {
 // single-instance lock) beside the test's PROBLEM_HOME, away from the user's app. Never packaged.
 const e2e = !app.isPackaged && process.env.PROBLEM_E2E === "1";
 if (e2e) app.setPath("userData", join(dataDir(process.env, app.getPath("home")), "electron"));
-
-// Formerly ReviewRoom: keep the UI preferences (local storage) of the old app folder, once.
-// Electron creates the new folder itself at startup, but its local storage only with the window.
-if (app.getPath("userData") === join(app.getPath("appData"), "PRoblem")) {
-  moveFolder(
-    join(app.getPath("appData"), "ReviewRoom", "Local Storage"),
-    join(app.getPath("userData"), "Local Storage"),
-  );
-}
 
 // One instance only: two processes must not share the database and the worktrees.
 if (!app.requestSingleInstanceLock()) {
@@ -71,13 +60,8 @@ async function start(): Promise<void> {
 
   const home = app.getPath("home");
   const dir = dataDir(process.env, home);
-  const legacyDir = migrateLegacyDataDir(process.env, home, dir, DATABASE_NAME);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = openDatabase(join(dir, DATABASE_NAME));
-  if (legacyDir) {
-    log.info("moved the ReviewRoom data folder", { from: legacyDir, to: dir });
-    await relocateReviews(db, legacyDir, dir, repairWorktree, log);
-  }
 
   // electron-vite sets ELECTRON_RENDERER_URL while `pnpm dev` runs; packaged builds load the file.
   const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;

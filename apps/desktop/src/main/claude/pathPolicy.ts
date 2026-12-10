@@ -34,11 +34,15 @@ function lstatOrUndefined(path: string) {
 
 /**
  * Whether `path` (absolute, or relative to `workdir`) stays inside `workdir` once resolved, and
- * outside any `.git` folder, under any name Windows treats as `.git` (an in-place review's `.git/config` may hold credentials in remote
- * URLs, and a file in `.git/hooks` would run on the next git command).
+ * outside any `.git` folder, under any name Windows treats as `.git` (an in-place review's
+ * `.git/config` may hold credentials in remote URLs, and a file in `.git/hooks` would run on the
+ * next git command). A path with a `..` segment is never inside: `resolve` collapses `lnk/..`
+ * before a symlink `lnk` is followed, while Claude's file tools may follow it first, so the gate
+ * must not depend on both reading the path the same way.
  */
 export function isInside(workdir: string, path: string): boolean {
   if (path.startsWith("~")) return false;
+  if (path.split(/[\\/]/).includes("..")) return false;
   const root = realpathDeep(workdir);
   const target = realpathDeep(resolve(workdir, path));
   if (root === undefined || target === undefined) return false;

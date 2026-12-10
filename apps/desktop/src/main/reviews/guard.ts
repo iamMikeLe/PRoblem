@@ -22,8 +22,8 @@ import {
   backfillProjectGit,
   type GitRecord,
   getProjectGit,
+  isolatedWorktreeRecords,
   isProjectQuarantined,
-  openIsolatedWorktrees,
   quarantineProject,
   saveReviewGit,
 } from "./gitRecord.ts";
@@ -57,7 +57,7 @@ const pinned = (workTree: string, git: GitRecord): PinnedRepo => ({
  */
 function ownRegistrations(db: DatabaseSync, commonDir: string): Set<string> {
   const skip = new Set<string>();
-  for (const [dir, own] of openIsolatedWorktrees(db)) {
+  for (const [dir, own] of isolatedWorktreeRecords(db)) {
     if (own.commonDir !== commonDir) continue;
     // Gone: a close is removing it. It contributes nothing to the hash.
     if (!lstatSync(dir, { throwIfNoEntry: false })) continue;
@@ -67,7 +67,7 @@ function ownRegistrations(db: DatabaseSync, commonDir: string): Set<string> {
   // A closed review's registration can outlive its close (a folder that could not be removed);
   // the sweep that finally prunes it must not look like a change to a baseline taken meanwhile.
   // One that no longer holds what PRoblem wrote is not skipped: the baseline hashes it.
-  for (const [dir, own] of openIsolatedWorktrees(db, true)) {
+  for (const [dir, own] of isolatedWorktreeRecords(db, { closed: true })) {
     if (own.commonDir !== commonDir || !lstatSync(dir, { throwIfNoEntry: false })) continue;
     try {
       assertOwnAdminDir(dir, own);
