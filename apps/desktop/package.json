@@ -1,7 +1,7 @@
 {
   "name": "@problem/desktop",
   "productName": "PRoblem",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Run many Claude Code reviews side by side",
   "private": true,
   "license": "MIT",
