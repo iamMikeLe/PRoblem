@@ -3,7 +3,7 @@ description: Review the current changes with the code, security and UI reviewer 
 argument-hint: "[optional git range or path, default: uncommitted changes + branch]"
 ---
 
-Review the current changes. Scope: `$ARGUMENTS` (if empty: uncommitted changes plus commits not on `main`).
+Review the current changes. Scope: `$ARGUMENTS` (if empty: uncommitted changes plus commits not on `develop`).
 
 1. Run `git status` and `git diff --stat` to see what changed.
 2. In a single message, launch in parallel:

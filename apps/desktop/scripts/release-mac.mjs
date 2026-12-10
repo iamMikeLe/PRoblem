@@ -1,6 +1,7 @@
-// Builds the signed and notarized macOS .dmg (README, "Releasing"). The identity is always named,
-// never auto-discovered, and notarization is required: a release that skipped either would not
-// open with a double-click on other Macs.
+// Builds the signed and notarized macOS .dmg and .zip and uploads them, with latest-mac.yml, to a
+// draft GitHub release (README, "Releasing"; ADR 0020). The installed app updates from the zip.
+// The identity is always named, never auto-discovered, and notarization is required: a release
+// that skipped either would not open with a double-click on other Macs.
 import { execFileSync } from "node:child_process";
 
 const identity = process.env.CSC_NAME?.trim();
@@ -13,6 +14,11 @@ if (!identity || !profile) {
   process.exit(1);
 }
 
+if (!process.env.GH_TOKEN?.trim()) {
+  console.error("Set GH_TOKEN (a GitHub token that can write releases of this repository).");
+  process.exit(1);
+}
+
 const run = (command, args) => execFileSync(command, args, { stdio: "inherit" });
 run("pnpm", ["exec", "electron-vite", "build"]);
 run("pnpm", [
@@ -22,6 +28,6 @@ run("pnpm", [
   "electron-builder.yml",
   "--mac",
   "--publish",
-  "never",
+  "always",
   `-c.mac.identity=${identity}`,
 ]);

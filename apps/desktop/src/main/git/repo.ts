@@ -53,6 +53,20 @@ export function gitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv 
   return Object.fromEntries(Object.entries(env).filter(([key]) => !key.startsWith("GIT_")));
 }
 
+/**
+ * A git target fixed at the start of a review (issue #53): git is told the git dir, the common
+ * dir and the work tree itself, so it never reads a `.git` file, `commondir` or `gitdir` pointer
+ * that an approved command in the review's folder could have rewritten. All three are real paths.
+ */
+export interface PinnedRepo {
+  workTree: string;
+  gitDir: string;
+  commonDir: string;
+}
+
+/** A folder git finds its repository from, or a target fixed beforehand. */
+export type GitRepo = string | PinnedRepo;
+
 export interface RunGitOptions {
   /** Kill git after this long (default 5 s). Network operations pass a longer timeout. */
   timeoutMs?: number;
@@ -84,7 +98,8 @@ const UNATTENDED_ENV = { GIT_TERMINAL_PROMPT: "0", SSH_ASKPASS_REQUIRE: "never" 
 
 /**
  * Settings for commands that touch code under review: no hooks (`core.hooksPath` pointing
- * nowhere), no recursion into submodules the PR may declare, and no file system monitor program.
+ * nowhere), no recursion into submodules the PR may declare, and no file system monitor or pager program.
+ * (External diff and text converters are off through `--no-ext-diff --no-textconv` on the diff calls.)
  */
 const NO_HOOKS = [
   "-c",
@@ -93,6 +108,8 @@ const NO_HOOKS = [
   "submodule.recurse=false",
   "-c",
   "core.fsmonitor=false",
+  // Defence in depth: git never pages into a pipe, but a pager named in config is a program.
+  "--no-pager",
 ] as const;
 
 /**
@@ -100,7 +117,7 @@ const NO_HOOKS = [
  * newline. Only the newline is removed: paths may legitimately end in spaces.
  */
 export function runGit(
-  cwd: string,
+  repo: GitRepo,
   args: readonly string[],
   {
     timeoutMs = GIT_TIMEOUT_MS,
@@ -109,16 +126,26 @@ export function runGit(
     unattended = false,
   }: RunGitOptions = {},
 ): Promise<string> {
+  const pinned = typeof repo === "string" ? undefined : repo;
+  const cwd = typeof repo === "string" ? repo : repo.workTree;
   return new Promise((resolve, reject) => {
     execFile(
       "git",
-      [...(noHooks ? NO_HOOKS : []), ...(unattended ? UNATTENDED : []), ...args],
+      [
+        ...(pinned ? [`--git-dir=${pinned.gitDir}`, `--work-tree=${pinned.workTree}`] : []),
+        ...(noHooks ? NO_HOOKS : []),
+        ...(unattended ? UNATTENDED : []),
+        ...args,
+      ],
       {
         cwd,
         env: {
           ...gitEnv(),
+          // With it set, git ignores `<gitDir>/commondir` too.
+          ...(pinned ? { GIT_COMMON_DIR: pinned.commonDir } : {}),
           // Git LFS would download objects from a URL the PR can set in `.lfsconfig`; keep pointers.
-          ...(noHooks ? { GIT_LFS_SKIP_SMUDGE: "1" } : {}),
+          // A partial clone's promisor remote could start a fetch (and its programs) on a diff.
+          ...(noHooks ? { GIT_LFS_SKIP_SMUDGE: "1", GIT_NO_LAZY_FETCH: "1" } : {}),
           ...(unattended ? UNATTENDED_ENV : {}),
         },
         timeout: timeoutMs,
@@ -135,6 +162,24 @@ export function runGit(
       },
     );
   });
+}
+
+/**
+ * The git dir and the common dir git finds for `repo` today, as real paths. Call it only when the
+ * folder's `.git` is known to be good: right after `git worktree add`, or after the project
+ * folder passed its checks (`assertPlainProjectFolder`).
+ */
+export async function readGitDirs(repo: GitRepo): Promise<{ gitDir: string; commonDir: string }> {
+  const out = await runGit(
+    repo,
+    ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"],
+    { noHooks: true },
+  );
+  const [gitDir, commonDir, ...rest] = out.split("\n");
+  if (!gitDir || !commonDir || rest.length > 0) {
+    throw new GitUnavailableError("git did not report its directories");
+  }
+  return { gitDir: await realpath(gitDir), commonDir: await realpath(commonDir) };
 }
 
 /**

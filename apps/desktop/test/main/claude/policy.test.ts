@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GIT } from "../../../src/main/claude/gitSpecs.ts";
 import { ALL_COMMANDS, type Grant } from "../../../src/main/claude/grants.ts";
 import {
   decideBashCommand,
@@ -30,6 +31,24 @@ describe("review permission gate", () => {
       "  git log --stat  ",
     ])("allows %s", (command) => {
       expect(decideBashCommand(command)).toMatchObject({ allow: true });
+    });
+
+    it.each(["constructor", "toString", "__proto__", "hasOwnProperty", "valueOf"])(
+      "denies git %s: inherited object keys are not git subcommands",
+      (name) => {
+        expect(decideBashCommand(`git ${name}`)).toMatchObject({
+          allow: false,
+          reason: expect.stringContaining("Command refused"),
+        });
+        expect(decideBashCommand(`git ${name} --stat`)).toMatchObject({ allow: false });
+      },
+    );
+
+    it("keeps the spec table from being changed at runtime", () => {
+      expect(Object.isFrozen(GIT)).toBe(true);
+      expect(Object.isFrozen(GIT.diff)).toBe(true);
+      expect(Object.isFrozen(GIT.diff?.flags)).toBe(true);
+      expect(Object.isFrozen(GIT.diff?.forced)).toBe(true);
     });
 
     it("adds --no-ext-diff and --no-textconv so the user's converters never run on PR files", () => {
@@ -207,6 +226,23 @@ describe("review permission gate", () => {
       }
       // A new, ordinary file is fine.
       expect(gate("Write", { file_path: "docs/new.md" })).toEqual({ kind: "allow" });
+    });
+
+    it("never trusts a path with a .. segment, even when it resolves back inside the folder", () => {
+      const outside = join(root, "outside");
+      mkdirSync(join(workdir, "src", "nested"), { recursive: true });
+      mkdirSync(outside);
+      writeFileSync(join(workdir, "a.txt"), "");
+      symlinkSync(outside, join(workdir, "lnk"));
+      for (const path of ["lnk/../x", "src/../a.txt"]) {
+        expect(gate("Read", { file_path: path }), path).toMatchObject({ kind: "ask" });
+      }
+      fixMode = true;
+      for (const path of ["lnk/../x", "src/../a.txt"]) {
+        expect(gate("Edit", { file_path: path }), path).toMatchObject({ kind: "deny" });
+        expect(gate("Write", { file_path: path }), path).toMatchObject({ kind: "deny" });
+      }
+      expect(gate("Read", { file_path: "src/nested/a.txt" })).toEqual({ kind: "allow" });
     });
 
     it("allows only the exact command or path the user allowed for the review", () => {

@@ -1,5 +1,5 @@
 import { AppFailure } from "../errors.ts";
-import { GitCommandError, runGit } from "./repo.ts";
+import { GitCommandError, type GitRepo, runGit } from "./repo.ts";
 
 /** Fetches talk to the network; give them time, but never hang a review forever. */
 const FETCH_TIMEOUT_MS = 120_000;
@@ -14,7 +14,7 @@ export interface Remote {
  * `git remote -v`, which shows URLs after `url.*.insteadOf` rewriting and can hide which GitHub
  * repository a remote is.
  */
-export async function listRemotes(root: string): Promise<Remote[]> {
+export async function listRemotes(root: GitRepo): Promise<Remote[]> {
   let out: string;
   try {
     out = await runGit(root, ["config", "--get-regexp", "^remote\\..*\\.url$"]);
@@ -40,7 +40,7 @@ export function primaryRemote(remotes: readonly Remote[]): Remote | undefined {
  * Rejects anything that is not a plain branch name before it reaches git. `check-ref-format`
  * applies git's own rules; the leading `-` check stops option injection (`--upload-pack=...`).
  */
-export async function assertBranchName(root: string, name: string): Promise<void> {
+export async function assertBranchName(root: GitRepo, name: string): Promise<void> {
   const valid =
     !name.startsWith("-") &&
     (await runGit(root, ["check-ref-format", "--branch", name]).then(
@@ -51,7 +51,7 @@ export async function assertBranchName(root: string, name: string): Promise<void
 }
 
 /** Resolves a ref to a commit SHA, or `undefined` if it does not exist. */
-export async function resolveCommit(root: string, ref: string): Promise<string | undefined> {
+export async function resolveCommit(root: GitRepo, ref: string): Promise<string | undefined> {
   try {
     return await runGit(root, [
       "rev-parse",
@@ -70,7 +70,10 @@ export async function resolveCommit(root: string, ref: string): Promise<string |
  * The branch a review compares against when none is given: the remote's default branch
  * (`origin/HEAD`), then `main` or `master` on the remote, then locally.
  */
-export async function defaultBaseBranch(root: string, remote: string | undefined): Promise<string> {
+export async function defaultBaseBranch(
+  root: GitRepo,
+  remote: string | undefined,
+): Promise<string> {
   if (remote) {
     try {
       const head = await runGit(root, ["symbolic-ref", "--quiet", `refs/remotes/${remote}/HEAD`]);
@@ -93,7 +96,7 @@ export async function defaultBaseBranch(root: string, remote: string | undefined
  * the missing branch or the network problem.
  */
 export async function fetchRefspec(
-  root: string,
+  root: GitRepo,
   remote: string,
   refspec: string,
   { unattended = false }: { unattended?: boolean } = {},
@@ -130,7 +133,7 @@ export async function fetchRefspec(
  * when the repository has no remote or the remote does not have it.
  */
 export async function resolveBranchHead(
-  root: string,
+  root: GitRepo,
   remote: string | undefined,
   branch: string,
   options: { unattended?: boolean } = {},
@@ -163,7 +166,7 @@ export async function resolveBranchHead(
 
 /** The commit a base branch points to, preferring the freshly fetched remote branch. */
 export async function resolveBaseCommit(
-  root: string,
+  root: GitRepo,
   remote: string | undefined,
   base: string,
 ): Promise<string> {
@@ -183,7 +186,7 @@ export async function resolveBaseCommit(
 }
 
 /** The newest commit both sides share, or `undefined` for unrelated histories. */
-export async function mergeBase(root: string, a: string, b: string): Promise<string | undefined> {
+export async function mergeBase(root: GitRepo, a: string, b: string): Promise<string | undefined> {
   try {
     return await runGit(root, ["merge-base", "--end-of-options", a, b]);
   } catch (error) {
@@ -193,7 +196,7 @@ export async function mergeBase(root: string, a: string, b: string): Promise<str
 }
 
 /** Local and remote branch names, for autocomplete. Remote names drop the `<remote>/` prefix. */
-export async function listBranches(root: string): Promise<string[]> {
+export async function listBranches(root: GitRepo): Promise<string[]> {
   const out = await runGit(root, [
     "for-each-ref",
     "--format=%(refname)",
@@ -210,7 +213,11 @@ export async function listBranches(root: string): Promise<string[]> {
 }
 
 /** Whether `ancestor` is part of the history of `commit`. */
-export async function isAncestor(root: string, ancestor: string, commit: string): Promise<boolean> {
+export async function isAncestor(
+  root: GitRepo,
+  ancestor: string,
+  commit: string,
+): Promise<boolean> {
   try {
     await runGit(root, ["merge-base", "--is-ancestor", "--end-of-options", ancestor, commit]);
     return true;
@@ -222,7 +229,7 @@ export async function isAncestor(root: string, ancestor: string, commit: string)
 
 /** Commits in `to` that `from` lacks: their number, and the newest `limit` of them. */
 export async function commitsBetween(
-  root: string,
+  root: GitRepo,
   from: string,
   to: string,
   limit: number,

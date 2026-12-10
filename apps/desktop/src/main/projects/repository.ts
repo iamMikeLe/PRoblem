@@ -7,6 +7,7 @@ import {
   type Project,
 } from "@problem/shared";
 import { z } from "zod";
+import type { GitRecord } from "../reviews/gitRecord.ts";
 
 /** A `projects` row as SQLite returns it, validated instead of cast. */
 const ProjectRowSchema = z.object({
@@ -15,6 +16,7 @@ const ProjectRowSchema = z.object({
   path: z.string(),
   review_prompt: z.string(),
   change_filters: z.string().nullable(),
+  git_quarantined: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
 });
@@ -27,6 +29,7 @@ function toProject(row: unknown): Project {
     path: parsed.path,
     reviewPrompt: parsed.review_prompt,
     changeFilters: parseFilters(parsed.change_filters),
+    gitQuarantined: parsed.git_quarantined === 1,
     createdAt: parsed.created_at,
     updatedAt: parsed.updated_at,
   };
@@ -43,7 +46,8 @@ function parseFilters(json: string | null): ChangeFilters {
   }
 }
 
-const COLUMNS = "id, name, path, review_prompt, change_filters, created_at, updated_at";
+const COLUMNS = `id, name, path, review_prompt, change_filters, created_at, updated_at,
+  EXISTS (SELECT 1 FROM quarantined_paths q WHERE q.path = projects.path) AS git_quarantined`;
 
 export function listProjects(db: DatabaseSync): Project[] {
   return db
@@ -62,6 +66,10 @@ export function findProjectByPath(db: DatabaseSync, path: string): Project | und
   return row === undefined ? undefined : toProject(row);
 }
 
+function isPathQuarantined(db: DatabaseSync, path: string): boolean {
+  return db.prepare("SELECT 1 AS q FROM quarantined_paths WHERE path = ?").get(path) !== undefined;
+}
+
 export interface NewProject {
   name: string;
   path: string;
@@ -69,16 +77,24 @@ export interface NewProject {
 }
 
 /** Inserts a project. Throws the SQLite UNIQUE error if the path is already registered. */
-export function insertProject(db: DatabaseSync, input: NewProject, now = new Date()): Project {
+export function insertProject(
+  db: DatabaseSync,
+  input: NewProject,
+  git: GitRecord | null = null,
+  now = new Date(),
+): Project {
   const project: Project = {
     id: randomUUID(),
     ...input,
     changeFilters: DEFAULT_CHANGE_FILTERS,
+    // Keyed by path: a path that was paused stays paused when the project is added again.
+    gitQuarantined: isPathQuarantined(db, input.path),
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
   db.prepare(
-    "INSERT INTO projects (id, name, path, review_prompt, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+    `INSERT INTO projects (id, name, path, review_prompt, created_at, updated_at, git_dir,
+       git_common_dir, git_ident) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     project.id,
     project.name,
@@ -86,6 +102,9 @@ export function insertProject(db: DatabaseSync, input: NewProject, now = new Dat
     project.reviewPrompt,
     project.createdAt,
     project.updatedAt,
+    git?.gitDir ?? null,
+    git?.commonDir ?? null,
+    git?.ident ?? null,
   );
   return project;
 }

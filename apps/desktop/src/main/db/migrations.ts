@@ -189,4 +189,56 @@ export const migrations: readonly Migration[] = [
       ) WITHOUT ROWID;
     `,
   },
+  {
+    version: 12,
+    name: "review_git_record",
+    sql: `
+      -- The review's git dir and common dir as real paths, recorded when it started (issue #53):
+      -- PRoblem's git runs on these instead of reading the folder's \`.git\`. NULL for reviews that
+      -- started before this migration; they are filled in on first use.
+      ALTER TABLE reviews ADD COLUMN git_dir TEXT;
+      ALTER TABLE reviews ADD COLUMN git_common_dir TEXT;
+      -- In-place reviews: a sha256 hex of the project's .git/config.worktree when the review
+      -- started, or 'absent'. Isolated reviews: the same for the worktree's own git dir. NULL for
+      -- an in-place review of a project whose .git is a file.
+      ALTER TABLE reviews ADD COLUMN worktree_config TEXT;
+      -- In-place reviews only: 'dev:ino' of the git dir, and one sha256 over every config,
+      -- config.worktree and info/attributes under the git dir (worktrees/*, modules/**), to notice
+      -- a swapped .git or an edited config. Isolated reviews: worktree_config is the hash of the
+      -- worktree's own config.worktree.
+      ALTER TABLE reviews ADD COLUMN git_ident TEXT;
+      ALTER TABLE reviews ADD COLUMN git_files TEXT;
+      -- The project folder's record, taken when the project is added (or on first use, for older
+      -- projects): git in the project runs on these and refuses when the folder no longer leads to them.
+      ALTER TABLE projects ADD COLUMN git_dir TEXT;
+      ALTER TABLE projects ADD COLUMN git_common_dir TEXT;
+      ALTER TABLE projects ADD COLUMN git_ident TEXT;
+      -- Folders where git is blocked (a refused close, or a folder that no longer matches its
+      -- record) until the user trusts it again. Keyed by path, so removing and re-adding the
+      -- project does not lift it.
+      CREATE TABLE quarantined_paths (path TEXT PRIMARY KEY) WITHOUT ROWID;
+    `,
+  },
+  {
+    version: 13,
+    name: "pause_reason_and_files_list",
+    sql: `
+      -- Why a project was paused and when (shown when the user is asked to trust it again). NULL
+      -- for a pause from before this migration: the dialog then says PRoblem kept no reason.
+      ALTER TABLE quarantined_paths ADD COLUMN reason TEXT;
+      ALTER TABLE quarantined_paths ADD COLUMN paused_at TEXT;
+      -- The project's recorded dirs when it was paused, so removing the project does not forget
+      -- what the pause covers (a submodule or linked worktree of it cannot be added instead).
+      ALTER TABLE quarantined_paths ADD COLUMN git_dir TEXT;
+      ALTER TABLE quarantined_paths ADD COLUMN git_common_dir TEXT;
+      -- Pauses from before this migration take the dirs their project has recorded now.
+      UPDATE quarantined_paths SET
+        git_dir = (SELECT p.git_dir FROM projects p WHERE p.path = quarantined_paths.path),
+        git_common_dir = (SELECT p.git_common_dir FROM projects p WHERE p.path = quarantined_paths.path)
+      WHERE git_dir IS NULL;
+      -- In-place reviews: the entries the git_files hash was taken over, as a JSON array of
+      -- strings, so a mismatch can name the file that changed. NULL for older reviews.
+      ALTER TABLE reviews ADD COLUMN git_files_list TEXT;
+    `,
+  },
 ];

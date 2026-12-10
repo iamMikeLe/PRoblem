@@ -35,7 +35,12 @@ describe("project service", () => {
     await mkdir(join(repo, "src"), { recursive: true });
     initRepo(repo);
     db = openDatabase(":memory:");
-    projects = createProjectService({ db, home: dir, log: silentLogger });
+    projects = createProjectService({
+      db,
+      home: dir,
+      log: silentLogger,
+      confirmTrust: async () => true,
+    });
   });
 
   afterEach(async () => {

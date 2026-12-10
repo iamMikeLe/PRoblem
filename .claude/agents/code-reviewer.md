@@ -10,8 +10,8 @@ Use Bash only for read-only commands (`git diff`, `git log`, `git show`, `pnpm t
 
 ## Scope
 
-Uncommitted changes plus commits not on `main`, unless told otherwise:
-`git diff`, `git diff --staged`, `git log --oneline main..HEAD`.
+Uncommitted changes plus commits not on `develop`, unless told otherwise:
+`git diff`, `git diff --staged`, `git log --oneline develop..HEAD`.
 
 ## Checklist
 

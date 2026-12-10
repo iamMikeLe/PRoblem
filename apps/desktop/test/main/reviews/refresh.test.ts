@@ -41,7 +41,12 @@ describe("checking for new commits and refreshing a review", () => {
     git(dir, "clone", "-q", join(dir, "origin.git"), other);
     git(other, "checkout", "-q", "feature");
     db = openDatabase(":memory:");
-    project = await createProjectService({ db, home: dir, log: silentLogger }).create({
+    project = await createProjectService({
+      db,
+      home: dir,
+      log: silentLogger,
+      confirmTrust: async () => true,
+    }).create({
       path: fx.repo,
     });
     activity = createActivityService({ db, broadcast: () => {}, log: silentLogger });
@@ -173,7 +178,10 @@ describe("checking for new commits and refreshing a review", () => {
     expect((await reviews.refresh(review.id)).headSha).toBe(newer);
 
     // The Changes view now covers the new commits.
-    const changes = createChangesService({ review: (id) => reviews.get(id) });
+    const changes = createChangesService({
+      review: (id) => reviews.get(id),
+      repo: (id) => reviews.repo(id),
+    });
     expect((await changes.files(review.id)).files.map((f) => f.path).sort()).toEqual([
       "b.txt",
       "c.txt",
@@ -199,7 +207,10 @@ describe("checking for new commits and refreshing a review", () => {
 
   it("serves only files git listed as changed", async () => {
     const review = await start("feature");
-    const changes = createChangesService({ review: (id) => reviews.get(id) });
+    const changes = createChangesService({
+      review: (id) => reviews.get(id),
+      repo: (id) => reviews.repo(id),
+    });
     expect((await changes.file(review.id, "b.txt")).hunks).toHaveLength(1);
     await expect(changes.file(review.id, "a.txt")).rejects.toBeInstanceOf(AppFailure);
     await expect(changes.file(review.id, "../../etc/passwd")).rejects.toMatchObject({

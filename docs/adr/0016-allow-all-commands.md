@@ -40,5 +40,16 @@ own possible injection, asks once more):
 - Writes inside the folder include `.git` in an in-place review, so a planted hook could run on
   the user's next own git command there. The app's git calls keep hooks off (ADR 0009); isolated
   worktrees (the default) are not the user's checkout.
+- On macOS the sandbox protects `.git/hooks` and `.git/config`, but not an in-place overwrite of a
+  worktree's `.git` file, `.git/commondir` or `.git/config.worktree`, and a `sub/.git` can be
+  created (found by reading the SDK-bundled sandbox code, not by running it). Git would then read
+  its config, with programs such as `filter.*` or `core.fsmonitor`, from a folder the review
+  controls. Each review's sandbox therefore denies writes to `<folder>/.git` and
+  `<folder>/**/.git` (`reviewSandbox`), and PRoblem checks the `.git` pointer (or `commondir`)
+  before it runs its own git in a review folder (`git/pointer.ts`). The `**/.git` deny also makes
+  a fix-mode command that runs `git init` in a subfolder fail.
+- Since ADR 0021 the app's own git no longer reads that `.git` at all: it runs on the git dirs
+  recorded when the review started, and the pointer checks are a safety net. A real-sandbox check
+  (`realSandbox.test.ts`, opt-in) replaces the code reading as evidence on macOS.
 - There is no way to take the grant back short of closing the review; a "Revoke" control would
   be the next step if needed.

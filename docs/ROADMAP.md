@@ -105,7 +105,7 @@ Each phase ends with something demoable and `pnpm verify` green. Work an item wi
 - [x] `/demo-prep` → `docs/DEMO.md`
 - [ ] Rehearse the demo
 - [x] Code signing and notarization for macOS (`release:mac`)
-- [ ] Auto-update
+- [x] Auto-update (#17, ADR 0020)
 
 ## Phase 10: Activity
 

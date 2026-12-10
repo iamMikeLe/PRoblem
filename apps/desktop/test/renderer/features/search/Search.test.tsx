@@ -96,7 +96,7 @@ describe("search", () => {
 
     expect(await screen.findByRole("region", { name: "Finding #2" })).toBeTruthy();
     expect(selectedTab()?.textContent).toContain("Findings");
-    expect(screen.getByRole("heading", { name: "feature/r2" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "feature/r2" })).toBeTruthy();
     expect(screen.queryByRole("listbox", { name: "Search results" })).toBeNull();
     expect((box as HTMLInputElement).value).toBe("");
   });

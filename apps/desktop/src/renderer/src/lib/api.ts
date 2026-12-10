@@ -28,9 +28,12 @@ import {
   type SendMessageRequest,
   type SetVerdictRequest,
   type StoredEntry,
+  type TrustPreview,
   type UpdateCheck,
+  type UpdateInfo,
   type UpdateProjectRequest,
   type UpdateSettingsRequest,
+  type UpdateState,
 } from "@problem/shared";
 
 /** A failed call to the main process, with the contract's error code. */
@@ -74,6 +77,9 @@ export const api = {
       await call("projects:remove", { id });
     },
     branches: (id: string): Promise<string[]> => call("projects:branches", { id }),
+    trustGit: (projectId: string): Promise<Project> => call("projects:trustGit", { projectId }),
+    trustPreview: (projectId: string): Promise<TrustPreview> =>
+      call("projects:trustPreview", { projectId }),
   },
   reviews: {
     list: (): Promise<Review[]> => call("reviews:list", undefined),
@@ -137,6 +143,13 @@ export const api = {
   editor: {
     open: async (request: OpenInEditorRequest): Promise<void> => {
       await call("editor:open", request);
+    },
+  },
+  updates: {
+    get: (): Promise<UpdateInfo> => call("updates:get", undefined),
+    check: (): Promise<UpdateState> => call("updates:check", undefined),
+    install: async (): Promise<void> => {
+      await call("updates:install", undefined);
     },
   },
   activity: {

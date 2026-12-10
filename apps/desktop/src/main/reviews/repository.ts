@@ -1,12 +1,15 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type Review, ReviewSchema, type ReviewStatus } from "@problem/shared";
 import { z } from "zod";
+import { type GitRecord, parseGitRecord, REVIEW_GIT_COLUMNS } from "./gitRecord.ts";
 
 /** A review as stored, with the fields only the main process needs. */
 export interface ReviewRecord {
   review: Review;
   /** In-place reviews: the branch to switch the project checkout back to on close. */
   restoreBranch: string | null;
+  /** `null` for a review that started before the record existed (filled in on first use). */
+  git: GitRecord | null;
   closedAt: string | null;
 }
 
@@ -61,12 +64,18 @@ function toRecord(raw: unknown): ReviewRecord {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });
-  return { review, restoreBranch: row.restore_branch, closedAt: row.closed_at };
+  return {
+    review,
+    restoreBranch: row.restore_branch,
+    git: parseGitRecord(raw),
+    closedAt: row.closed_at,
+  };
 }
 
 const COLUMNS = `id, project_id, title, source_kind, pr_url, pr_number, pr_repo, head_branch,
   head_sha, base_branch, base_sha, merge_base_sha, workdir, isolated, prompt, status,
-  session_id, model, fix_mode, restore_branch, created_at, updated_at, closed_at`;
+  session_id, model, fix_mode, restore_branch, created_at, updated_at, closed_at,
+  ${REVIEW_GIT_COLUMNS}`;
 
 /** Open reviews of all projects, newest first. */
 export function listOpenReviews(db: DatabaseSync): Review[] {
@@ -81,13 +90,20 @@ export function getReviewRecord(db: DatabaseSync, id: string): ReviewRecord | un
   return row === undefined ? undefined : toRecord(row);
 }
 
-export function findOpenInPlaceReview(db: DatabaseSync, projectId: string): Review | undefined {
+export function findOpenInPlaceRecord(
+  db: DatabaseSync,
+  projectId: string,
+): ReviewRecord | undefined {
   const row = db
     .prepare(
       `SELECT ${COLUMNS} FROM reviews WHERE project_id = ? AND isolated = 0 AND closed_at IS NULL`,
     )
     .get(projectId);
-  return row === undefined ? undefined : toRecord(row).review;
+  return row === undefined ? undefined : toRecord(row);
+}
+
+export function findOpenInPlaceReview(db: DatabaseSync, projectId: string): Review | undefined {
+  return findOpenInPlaceRecord(db, projectId)?.review;
 }
 
 export function countOpenReviews(db: DatabaseSync, projectId: string): number {
@@ -98,10 +114,15 @@ export function countOpenReviews(db: DatabaseSync, projectId: string): number {
 }
 
 /** Inserts a review. Throws SQLite's UNIQUE error if the project already has an in-place review. */
-export function insertReview(db: DatabaseSync, review: Review, restoreBranch: string | null): void {
+export function insertReview(
+  db: DatabaseSync,
+  review: Review,
+  restoreBranch: string | null,
+  git: GitRecord | null = null,
+): void {
   const pr = review.source.kind === "pull-request" ? review.source : undefined;
   db.prepare(
-    `INSERT INTO reviews (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
+    `INSERT INTO reviews (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)`,
   ).run(
     review.id,
     review.projectId,
@@ -125,6 +146,12 @@ export function insertReview(db: DatabaseSync, review: Review, restoreBranch: st
     restoreBranch,
     review.createdAt,
     review.updatedAt,
+    git?.gitDir ?? null,
+    git?.commonDir ?? null,
+    git?.worktreeConfig ?? null,
+    git?.ident ?? null,
+    git?.files ?? null,
+    git?.filesList ? JSON.stringify(git.filesList) : null,
   );
 }
 

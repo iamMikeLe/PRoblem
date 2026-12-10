@@ -10,3 +10,4 @@ export * from "./prompts.ts";
 export * from "./search.ts";
 export * from "./security.ts";
 export * from "./settings.ts";
+export * from "./updates.ts";

@@ -1,6 +1,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { type ConversationEntry, ConversationEntrySchema, type StoredEntry } from "@problem/shared";
 import { z } from "zod";
+import type { Logger } from "../errors.ts";
 
 const RowSchema = z.object({
   review_id: z.string(),
@@ -9,14 +10,13 @@ const RowSchema = z.object({
   payload: z.string(),
 });
 
-function toStored(raw: unknown): StoredEntry {
-  const row = RowSchema.parse(raw);
-  return {
-    reviewId: row.review_id,
-    seq: row.seq,
-    at: row.at,
-    entry: ConversationEntrySchema.parse(JSON.parse(row.payload)),
-  };
+function parsePayload(payload: string): ConversationEntry | null {
+  try {
+    const parsed = ConversationEntrySchema.safeParse(JSON.parse(payload));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Appends an entry to a review's conversation with the next sequence number. */
@@ -39,12 +39,25 @@ export function appendEntry(
   return { reviewId, seq, at, entry };
 }
 
-/** The conversation of a review, oldest first. */
-export function listEntries(db: DatabaseSync, reviewId: string): StoredEntry[] {
-  return db
+/**
+ * The conversation of a review, oldest first. An entry that no longer parses (written by another
+ * version) is skipped and logged, so one bad row doesn't hide the rest.
+ */
+export function listEntries(db: DatabaseSync, reviewId: string, log: Logger): StoredEntry[] {
+  const rows = db
     .prepare(
       "SELECT review_id, seq, at, payload FROM review_entries WHERE review_id = ? ORDER BY seq",
     )
     .all(reviewId)
-    .map(toStored);
+    .map((raw) => RowSchema.parse(raw));
+  const entries: StoredEntry[] = [];
+  for (const row of rows) {
+    const entry = parsePayload(row.payload);
+    if (entry === null) {
+      log.error("skipped an unreadable conversation entry", { reviewId, seq: row.seq });
+      continue;
+    }
+    entries.push({ reviewId: row.review_id, seq: row.seq, at: row.at, entry });
+  }
+  return entries;
 }

@@ -1,5 +1,5 @@
 import type { ChangedFile, DiffHunk, DiffLine, FileDiff, FileStatus } from "@problem/shared";
-import { GitCommandError, runGit } from "./repo.ts";
+import { GitCommandError, type GitRepo, runGit } from "./repo.ts";
 
 /**
  * The Changes view's git calls (ADR 0013). They compare two commits, never the working tree, and
@@ -73,16 +73,18 @@ export function parseNumstat(
   return counts;
 }
 
-export async function changedFiles(dir: string, from: string, to: string): Promise<ChangedFile[]> {
+export async function changedFiles(dir: GitRepo, from: string, to: string): Promise<ChangedFile[]> {
   const range = ["--end-of-options", from, to];
   const [names, numbers] = await Promise.all([
-    runGit(dir, ["diff", ...SAFE_DIFF, "--name-status", "-z", ...range], {
+    runGit(dir, ["--no-replace-objects", "diff", ...SAFE_DIFF, "--name-status", "-z", ...range], {
       timeoutMs: DIFF_TIMEOUT_MS,
       maxBuffer: LIST_MAX_BYTES,
+      noHooks: true,
     }),
-    runGit(dir, ["diff", ...SAFE_DIFF, "--numstat", "-z", ...range], {
+    runGit(dir, ["--no-replace-objects", "diff", ...SAFE_DIFF, "--numstat", "-z", ...range], {
       timeoutMs: DIFF_TIMEOUT_MS,
       maxBuffer: LIST_MAX_BYTES,
+      noHooks: true,
     }),
   ]);
   const counts = parseNumstat(numbers);
@@ -149,7 +151,7 @@ export function parseUnifiedDiff(path: string, out: string): FileDiff {
 }
 
 export async function fileDiff(
-  dir: string,
+  dir: GitRepo,
   from: string,
   to: string,
   file: ChangedFile,
@@ -161,6 +163,7 @@ export async function fileDiff(
       dir,
       // Paths are file names, never patterns: a PR can add a file called `*` or `:(top)x`.
       [
+        "--no-replace-objects",
         "--literal-pathspecs",
         "diff",
         ...SAFE_DIFF,
@@ -171,7 +174,7 @@ export async function fileDiff(
         "--",
         ...paths,
       ],
-      { timeoutMs: DIFF_TIMEOUT_MS, maxBuffer: MAX_DIFF_BYTES },
+      { timeoutMs: DIFF_TIMEOUT_MS, maxBuffer: MAX_DIFF_BYTES, noHooks: true },
     );
   } catch (error) {
     if (error instanceof GitCommandError && error.tooMuchOutput) {

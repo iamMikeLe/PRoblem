@@ -20,7 +20,7 @@ describe("Projects section", () => {
     stubBridge([makeProject("p1", "payments-api"), makeProject("p2", "web-portal")]);
     const pane = await openProjects();
     expect(await within(pane).findByText("/repos/web-portal")).toBeTruthy();
-    expect(screen.getByRole("heading", { level: 2, name: "payments-api" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "payments-api" })).toBeTruthy();
 
     fireEvent.click(within(pane).getByRole("button", { name: /web-portal/ }));
     expect(await screen.findByRole("heading", { level: 2, name: "web-portal" })).toBeTruthy();
@@ -102,7 +102,7 @@ describe("Projects section", () => {
 
     await waitFor(() => expect(within(pane).queryByText("payments-api")).toBeNull());
     expect(api.projects.map((p) => p.id)).toEqual(["p2"]);
-    expect(screen.getByRole("heading", { level: 2, name: "web-portal" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { level: 2, name: "web-portal" })).toBeTruthy();
   });
 
   it("keeps the project and shows the error when removing fails", async () => {

@@ -9,6 +9,7 @@ const project = {
   path: "/a",
   reviewPrompt: "x",
   changeFilters: { hideTests: false, hideGenerated: true, exclude: [] },
+  gitQuarantined: false,
   createdAt: "2026-11-17T10:00:00.000Z",
   updatedAt: "2026-11-17T10:00:00.000Z",
 };

@@ -106,11 +106,8 @@ channel, validated by `AppEventSchema`.
   settings; WAL mode
 - `worktrees/<project>/<review-id>/`: isolated checkouts
 
-The app was called ReviewRoom until 2026-11-18. On the first start after the rename,
-`main/legacy.ts` runs these steps once:
-- It moves `~/.reviewroom` (with `reviewroom.db` and its WAL files) to `~/.problem`.
-- It rewrites the reviews' folders and runs `git worktree repair` for open isolated reviews.
-- It moves the UI's local storage out of the old `ReviewRoom` app folder.
+The app was called ReviewRoom until 2026-11-18. Its data is no longer migrated (the move was
+removed in #62).
 
 Pull request heads are now fetched to `refs/problem/pull/<n>`. Refs that earlier versions
 fetched to `refs/reviewroom/pull/<n>` stay in the repositories until deleted.
@@ -132,6 +129,15 @@ Single user, local machine, untrusted input (PR contents):
 - No shell strings: every `git`/`gh` call is an argument array; user input never reaches git as
   an option (ADR 0009).
 - Checkouts of review code run with all git hooks disabled (ADR 0009).
+- PRoblem's git runs on the git dirs recorded when a project is added and a review starts
+  (`--git-dir`, `--work-tree`, `GIT_COMMON_DIR`), never on a `.git` pointer a review could have
+  rewritten; the pointer checks and the sandbox's `.git` deny are the second and third line. A
+  project is paused until the user trusts its git again in the project's settings when an in-place
+  review's close finds its `.git` changed (config, hooks, pointers) or when the folder no longer
+  matches its record; a folder that is not there is only unavailable, not paused (ADR 0021, 0016).
+  The pause keeps its reason, and lifting it needs a system dialog the main process shows: a
+  renderer cannot confirm it (ADR 0022). A closed isolated review's folder that could not be
+  removed is retried when another review of the project closes and at start-up (ADR 0022).
 - Writing to a git host needs an explicit click per review.
 
 ## Decisions
@@ -156,3 +162,7 @@ Single user, local machine, untrusted input (PR contents):
 | [0016](adr/0016-allow-all-commands.md) | "Allow all commands" for one review: any Bash command, still in the sandbox; survives fix-mode edits |
 | [0017](adr/0017-editable-post-text.md) | The user edits each finding's text (Write / Preview) before posting; main posts exactly that text |
 | [0018](adr/0018-diff-highlighting-and-file-icons.md) | Diff highlighting with lowlight (lazy grammars, React elements), Material file icons, bundled JetBrains Mono; one file of syntax colors |
+| [0020](adr/0020-auto-update.md) | Auto-update with electron-updater and GitHub Releases |
+| [0021](adr/0021-git-runs-on-recorded-git-dirs.md) | Git runs on git dirs recorded when a project is added or a review starts; the pointer checks are a safety net |
+| [0022](adr/0022-trust-confirmed-in-main-pause-reasons-leftovers.md) | Lifting a pause is confirmed by a system dialog in the main process; pauses keep a reason; failed folder removals are retried |
+| [0023](adr/0023-threat-model-and-audit-scope.md) | Threat model: a hostile PR and a misled Claude are in scope; an already-compromised renderer, other filesystems and dead code paths are not; audits stop after two rounds |

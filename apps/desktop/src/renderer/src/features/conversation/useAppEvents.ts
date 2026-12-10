@@ -1,10 +1,11 @@
-import { parseAppEvent } from "@problem/shared";
+import { parseAppEvent, type UpdateInfo } from "@problem/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { activityKey } from "../activity/queries.ts";
 import { findingCountsKey, findingsKey } from "../findings/queries.ts";
 import { reviewsKey } from "../reviews/queries.ts";
 import { securityScanKey } from "../security/queries.ts";
+import { updateInfoKey } from "../updates/queries.ts";
 import { catalogKey } from "./queries.ts";
 import { useConversationStore } from "./store.ts";
 
@@ -30,6 +31,12 @@ export function useAppEvents(onShowReview: (reviewId: string) => void): void {
       if (event.type === "review.session") void client.invalidateQueries({ queryKey: reviewsKey });
       if (event.type === "activity.changed")
         void client.invalidateQueries({ queryKey: activityKey });
+      if (event.type === "app.update") {
+        const state = event.state;
+        if (client.getQueryData(updateInfoKey))
+          client.setQueryData<UpdateInfo>(updateInfoKey, (info) => info && { ...info, state });
+        else void client.invalidateQueries({ queryKey: updateInfoKey });
+      }
       if (event.type === "review.findings") {
         client.setQueryData(findingsKey(event.reviewId), event.findings);
         void client.invalidateQueries({ queryKey: findingCountsKey });
